@@ -161,3 +161,8 @@ CREATE OR REPLACE TRIGGER revoke_admin_sessions AFTER UPDATE OF active,password,
   FOR EACH ROW EXECUTE FUNCTION revoke_store_sessions();
 CREATE OR REPLACE TRIGGER revoke_membership_sessions AFTER UPDATE OF active,role ON store_memberships
   FOR EACH ROW EXECUTE FUNCTION revoke_store_sessions();
+
+-- Manual transfer references are unique per store and payment method.
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_manual_reference
+  ON deposits(store_id,method,transaction_id)
+  WHERE approved_via='tenant_manual';

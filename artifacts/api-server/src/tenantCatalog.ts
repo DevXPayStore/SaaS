@@ -7,16 +7,29 @@ import { catalogRouter } from "./routes/catalog.js";
 export async function createTenantCatalog(
   database: typeof db = db,
   identity = false,
+  commerce = false,
 ) {
+  if (commerce && !identity)
+    throw new Error("Commerce requires store identity");
   const check = await database.execute(sql`
     SELECT NOT r.rolsuper AND NOT r.rolbypassrls
       AND bool_and(c.relrowsecurity AND c.relforcerowsecurity AND NOT pg_has_role(c.relowner, 'MEMBER'))
-      AND count(*) = ${identity ? 12 : 8}
+      AND (NOT ${commerce} OR (
+        to_regclass('tenant_manual_reference') IS NOT NULL AND EXISTS (
+          SELECT 1 FROM pg_trigger WHERE tgrelid='users'::regclass AND tgname='wallet_balance_change'
+          AND tgenabled IN ('O','A')
+        )))
+      AND count(*) = ${commerce ? 19 : identity ? 12 : 8}
       AND NOT has_table_privilege('platform_admins', 'SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege('store_memberships', 'INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege('admins', 'INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege('users', 'UPDATE,DELETE')
-      AND NOT has_column_privilege('users','balance_usd','INSERT,UPDATE')
+      AND NOT has_column_privilege('users','balance_usd','INSERT')
+      AND has_column_privilege('users','balance_usd','UPDATE') = ${commerce}
+      AND NOT has_column_privilege('providers','api_key','SELECT')
+      AND NOT has_column_privilege('api_keys','key_value','SELECT')
+      AND has_table_privilege('orders','INSERT') = ${commerce}
+      AND has_table_privilege('deposits','INSERT') = ${commerce}
       AND NOT has_column_privilege('users','role','INSERT,UPDATE')
       AND NOT has_table_privilege('wallet_entries','UPDATE,DELETE')
       AND has_table_privilege('store_memberships','SELECT') = ${identity}
@@ -34,7 +47,8 @@ export async function createTenantCatalog(
       'categories'::regclass, 'products'::regclass, 'product_groups'::regclass,
       'news'::regclass, 'banners'::regclass, 'settings'::regclass,
       'product_page_config'::regclass, 'social_links'::regclass
-      ${identity ? sql`, 'users'::regclass, 'admins'::regclass, 'store_memberships'::regclass, 'store_sessions'::regclass` : sql.empty()})
+      ${identity ? sql`, 'users'::regclass, 'admins'::regclass, 'store_memberships'::regclass, 'store_sessions'::regclass` : sql.empty()}
+      ${commerce ? sql`, 'wallet_entries'::regclass,'orders'::regclass,'deposits'::regclass,'payment_methods'::regclass,'vip_memberships'::regclass,'providers'::regclass,'notifications'::regclass` : sql.empty()})
     GROUP BY r.rolsuper, r.rolbypassrls
   `);
   if (check.rows[0]?.safe !== true)
@@ -59,7 +73,7 @@ export async function createTenantCatalog(
   );
   if (identity) {
     const { storeIdentity } = await import("./storeIdentity.js");
-    app.use("/api", storeIdentity(database));
+    app.use("/api", storeIdentity(database, commerce));
   }
   return app;
 }

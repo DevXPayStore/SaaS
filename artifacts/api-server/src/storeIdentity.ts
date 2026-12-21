@@ -1,3 +1,8 @@
+import {
+  commerce,
+  commerceRoutes,
+  type CommerceAction,
+} from "./storeCommerce.js";
 import express, { type Request } from "express";
 import cookieParser from "cookie-parser";
 import bcrypt from "bcryptjs";
@@ -88,7 +93,7 @@ async function customer(tx: StoreTx, key: string | number) {
   };
 }
 
-export function storeIdentity(database: typeof db) {
+export function storeIdentity(database: typeof db, enableCommerce = false) {
   const secret = process.env.STORE_JWT_SECRET ?? "";
   if (
     !secret ||
@@ -132,7 +137,14 @@ export function storeIdentity(database: typeof db) {
     }
   }
 
-  type Action = "login" | "logout" | "me" | "customers" | "team" | "register";
+  type Action =
+    | CommerceAction
+    | "login"
+    | "logout"
+    | "me"
+    | "customers"
+    | "team"
+    | "register";
   function route(kind: Kind, action: Action): express.RequestHandler {
     return async (req, res) => {
       res.set("Cache-Control", "no-store");
@@ -255,6 +267,18 @@ export function storeIdentity(database: typeof db) {
           return denied;
         const account = await lookup(tx, auth.id);
         if (!account) return denied;
+        if (action !== "me" && action !== "team" && action !== "customers") {
+          return commerce(
+            tx,
+            req,
+            action,
+            store.id,
+            auth.id,
+            "permissions" in account.profile
+              ? account.profile.permissions
+              : undefined,
+          );
+        }
         if (action === "me") return { status: 200, body: account.profile };
         if (!("permissions" in account.profile)) return { status: 403 };
         if (action === "team") {
@@ -299,5 +323,10 @@ export function storeIdentity(database: typeof db) {
   router.get("/admin/me", route("admin", "me"));
   router.get("/admin/team", route("admin", "team"));
   router.get("/admin/customers", route("admin", "customers"));
+  if (enableCommerce) {
+    for (const [method, path, action, section] of commerceRoutes) {
+      router[method](path, route(section ? "admin" : "customer", action));
+    }
+  }
   return router;
 }

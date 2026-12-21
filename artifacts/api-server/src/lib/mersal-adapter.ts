@@ -232,6 +232,7 @@ export class MersalAdapter implements ProviderAdapter {
     if (byUuid) url.searchParams.set("uuid", "1");
 
     const res = await fetchWithTimeout(url.toString(), {
+      redirect: "error",
       headers: { "api-token": apiKey },
     }, 60000);
     if (!res.ok) throw new Error(`Mersal check error: ${res.status}`);

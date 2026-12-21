@@ -3,7 +3,7 @@ import { request } from "node:http";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 
-export async function checkIdentities(port, exec, ids) {
+export function client(port) {
   const call = (slug, path, body, headers = {}) =>
     new Promise((resolve, reject) => {
       const req = request(
@@ -35,6 +35,11 @@ export async function checkIdentities(port, exec, ids) {
       req.on("error", reject);
       req.end(body && JSON.stringify(body));
     });
+  return call;
+}
+
+export async function checkIdentities(port, exec, ids) {
+  const call = client(port);
   const password = randomUUID();
   const signup = {
     username: "buyer",
@@ -166,4 +171,5 @@ export async function checkIdentities(port, exec, ids) {
     (await call("alpha", "admin/me", null, { cookie: owner.cookie })).status,
     401,
   );
+  return { password, signup, admin };
 }

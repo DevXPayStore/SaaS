@@ -11,6 +11,7 @@
     "test:store": "node --import tsx --test tests/store.test.mjs",
     "test:wallet": "node --import tsx --test tests/wallet.test.mjs",
     "test:tenancy": "node --import tsx --test ../../lib/db/tenancy/isolation.test.mjs",
+    "sync:store": "tsx src/syncStoreOrder.ts",
     "test:pricing": "tsc src/lib/pricing.ts src/lib/pricing.test.ts --module NodeNext --moduleResolution NodeNext --target ES2022 --types node --skipLibCheck --outDir ../../.tmp/pricing-tests && node --test ../../.tmp/pricing-tests/pricing.test.js"
   },
   "dependencies": {

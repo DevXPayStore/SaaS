@@ -76,10 +76,18 @@ export async function decideDeposit(tx: Tx, id: number, status: string) {
 }
 
 export async function settleOrder(id: number, status: string, providerOrderId?: string | null, meta?: Record<string, unknown>) {
+  const result = await db.transaction(tx => settleInTransaction(tx,id,status,providerOrderId,meta));
+
+  if (result?.changed && result.refundedBalance !== undefined) {
+    await updateUserVipLevel(result.updated.userId).catch(err => console.warn("VIP update failed",err));
+  }
+  return result;
+}
+
+export async function settleInTransaction(tx: Tx, id: number, status: string, providerOrderId?: string | null, meta?: Record<string, unknown>) {
   const rejected = ["reject","rejected","cancelled","canceled","failed","error"].includes(status);
   if (!rejected && !["wait","pending","processing","accept","approved","completed"].includes(status))
     throw Object.assign(new Error("Invalid order status"), { statusCode: 400 });
-  const result = await db.transaction(async tx => {
     const [order] = await tx.select().from(ordersTable).where(eq(ordersTable.id,id)).for("update");
     if (!order) return null;
     const current = order.meta as { refund?: { refundedAt?: string; refunded?: boolean } } | null;
@@ -100,15 +108,13 @@ export async function settleOrder(id: number, status: string, providerOrderId?: 
     const [updated] = await tx.update(ordersTable).set({ status, providerOrderId, meta: next })
       .where(eq(ordersTable.id,id)).returning();
     return { updated, changed: true, refundedBalance };
-  });
-  if (result?.changed && rejected) {
-    await updateUserVipLevel(result.updated.userId).catch(err => console.warn("VIP update failed",err));
-  }
-  return result;
 }
 
 export async function purchaseOrder(order: typeof ordersTable.$inferInsert) {
-  return db.transaction(async tx => {
+  return db.transaction(tx => purchaseInTransaction(tx, order));
+}
+
+export async function purchaseInTransaction(tx: Tx, order: typeof ordersTable.$inferInsert) {
     await tagWalletChange(tx, "purchase", order.orderNumber);
     const [updatedUser] = await tx.update(usersTable).set({
       balanceUsd: sql`${usersTable.balanceUsd} - ${order.totalUsd}`,
@@ -118,5 +124,4 @@ export async function purchaseOrder(order: typeof ordersTable.$inferInsert) {
     if (!updatedUser) return null;
     const [created] = await tx.insert(ordersTable).values(order).returning();
     return { updatedUser, order: created };
-  });
 }
