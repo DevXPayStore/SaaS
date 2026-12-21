@@ -226,7 +226,7 @@ export default function ProductsNew() {
       providerId: p.providerId !== null && p.providerId !== undefined ? String(p.providerId) : "",
       providerProductId: p.providerProductId || "",
       source: p.source || "manual",
-      finalUnitPrice: String(p.finalUnitPrice ?? (resolveProviderUnitPrice(p) + asNumber(p.storeProfitPerUnit || p.priceUsd)) ?? ""),
+      finalUnitPrice: String(p.finalUnitPrice ?? (resolveProviderUnitPrice(p) + asNumber(p.storeProfitPerUnit || p.priceUsd))),
       providerUnitPrice: String(p.providerUnitPrice ?? p.basePriceUsd ?? "0"),
       quantityType: p.quantityType || "fixed",
       minQuantity: p.minQuantity ?? p.minQty ?? 1,

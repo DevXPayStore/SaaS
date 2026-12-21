@@ -24,7 +24,7 @@
     "build:admin": "npm run build --workspace=@workspace/xpay-admin",
     "build:server": "npm run build --workspace=@workspace/api-server",
     "typecheck:libs": "tsc --build",
-    "typecheck": "npm run typecheck:libs"
+    "typecheck": "npm run typecheck:libs && npm run typecheck --workspace=@workspace/api-server --workspace=@workspace/xpay-admin --workspace=@workspace/xpay-store"
   },
   "devDependencies": {
     "@types/jsonwebtoken": "^9.0.10",

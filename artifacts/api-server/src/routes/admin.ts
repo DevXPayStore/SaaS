@@ -1,3 +1,4 @@
+import { readObjectSetting } from "../lib/settings.js";
 import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
 import {
@@ -645,7 +646,7 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
           id: ordersTable.id,
           orderNumber: ordersTable.orderNumber,
           userId: ordersTable.userId,
-          customParam: ordersTable.customParam,
+          customParam: ordersTable.userIdentifier,
           quantity: ordersTable.quantity,
           totalUsd: ordersTable.totalUsd,
           status: ordersTable.status,
@@ -778,7 +779,7 @@ router.get("/admin/tickets/:id", requireAdmin, async (req, res) => {
   try {
     const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, id)).limit(1);
     if (!ticket) {
-      return res.status(404).json({ error: "التذكرة غير موجودة" });
+      return void res.status(404).json({ error: "التذكرة غير موجودة" });
     }
     const messages = await db
       .select()
@@ -816,7 +817,7 @@ router.post("/admin/tickets/:id/reply", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   const { message } = req.body;
   if (!message || !message.trim()) {
-    return res.status(400).json({ error: "الرد لا يمكن أن يكون فارغاً" });
+    return void res.status(400).json({ error: "الرد لا يمكن أن يكون فارغاً" });
   }
   try {
     await db.insert(ticketMessagesTable).values({
@@ -1049,7 +1050,7 @@ function makeCrud<T extends { id: any }>(
         if ((orderStats?.count || 0) > 0) {
           await db
             .update(productsTable)
-            .set({ available: false, active: false, featured: false })
+            .set({ available: false, featured: false })
             .where(eq(productsTable.id, id));
           await logActivity(
             { id: req.session.adminId, name: req.session.adminUsername },
@@ -1499,7 +1500,7 @@ router.delete("/admin/categories/:id", requireAdmin, async (req, res) => {
         { id: categoryId, reason: "category_has_orders" }
       );
 
-      return res.json({
+      return void res.json({
         ok: true,
         archived: true,
         message: "تم أرشفة المنتجات لوجود طلبات",
@@ -1594,11 +1595,11 @@ router.put("/admin/banners/:id", requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isFinite(id) || id <= 0) {
-      return res.status(400).json({ error: "معرف البانر غير صالح" });
+      return void res.status(400).json({ error: "معرف البانر غير صالح" });
     }
     const [existing] = await db.select().from(bannersTable).where(eq(bannersTable.id, id)).limit(1);
     if (!existing) {
-      return res.status(404).json({ error: "البانر المطلوب غير موجود" });
+      return void res.status(404).json({ error: "البانر المطلوب غير موجود" });
     }
 
     const {
@@ -1619,10 +1620,10 @@ router.put("/admin/banners/:id", requireAdmin, async (req, res) => {
       show_featured_btn,
     } = req.body;
     if (!title || typeof title !== "string" || !title.trim()) {
-      return res.status(400).json({ error: "عنوان البانر مطلوب" });
+      return void res.status(400).json({ error: "عنوان البانر مطلوب" });
     }
     if (!image || typeof image !== "string" || !image.trim()) {
-      return res.status(400).json({ error: "رابط صورة البانر مطلوب" });
+      return void res.status(400).json({ error: "رابط صورة البانر مطلوب" });
     }
 
     const discoverVal = showDiscoverBtn !== undefined ? Boolean(showDiscoverBtn) : (show_discover_btn !== undefined ? Boolean(show_discover_btn) : existing.showDiscoverBtn);
@@ -1685,10 +1686,10 @@ router.post("/admin/banners", requireAdmin, async (req, res) => {
       show_featured_btn,
     } = req.body;
     if (!title || typeof title !== "string" || !title.trim()) {
-      return res.status(400).json({ error: "عنوان البانر مطلوب" });
+      return void res.status(400).json({ error: "عنوان البانر مطلوب" });
     }
     if (!image || typeof image !== "string" || !image.trim()) {
-      return res.status(400).json({ error: "رابط صورة البانر مطلوب" });
+      return void res.status(400).json({ error: "رابط صورة البانر مطلوب" });
     }
 
     const discoverVal = showDiscoverBtn !== undefined ? Boolean(showDiscoverBtn) : Boolean(show_discover_btn);
@@ -1753,7 +1754,7 @@ router.patch("/admin/banners/:id/toggle-featured", requireAdmin, async (req, res
   try {
     const id = Number(req.params.id);
     const [existing] = await db.select().from(bannersTable).where(eq(bannersTable.id, id)).limit(1);
-    if (!existing) return res.status(404).json({ error: "Banner not found" });
+    if (!existing) return void res.status(404).json({ error: "Banner not found" });
 
     const newFeatured = req.body?.featured !== undefined ? Boolean(req.body.featured) : !existing.featured;
     await db
@@ -1771,7 +1772,7 @@ router.patch("/admin/banners/:id/toggle-active", requireAdmin, async (req, res) 
   try {
     const id = Number(req.params.id);
     const [existing] = await db.select().from(bannersTable).where(eq(bannersTable.id, id)).limit(1);
-    if (!existing) return res.status(404).json({ error: "Banner not found" });
+    if (!existing) return void res.status(404).json({ error: "Banner not found" });
 
     const newActive = req.body?.active !== undefined ? Boolean(req.body.active) : !existing.active;
     await db
@@ -1832,7 +1833,7 @@ router.patch("/admin/payment-methods/:id/toggle", requireAdmin, async (req, res)
       .where(eq(paymentMethodsTable.id, id))
       .limit(1);
     if (!existing) {
-      return res.status(404).json({ error: "طريقة الدفع غير موجودة" });
+      return void res.status(404).json({ error: "طريقة الدفع غير موجودة" });
     }
     const newActive = typeof req.body?.active === "boolean" ? req.body.active : !existing.active;
     await db
@@ -1929,7 +1930,7 @@ router.delete("/admin/providers/:id", requireAdmin, async (req, res) => {
       { id: providerId, orders: linkedOrders?.count || 0 }
     );
     
-    return res.json({
+    return void res.json({
       ok: true,
       archived: true,
       message: `تم أرشفة المزوّد ومنتجاته (يوجد ${linkedOrders?.count || 0} طلب مرتبط).`
@@ -2031,10 +2032,10 @@ router.post("/admin/users", requireAdmin, async (req, res) => {
   try {
     const { username, email, password, role, vipLevel, banned } = req.body;
     if (!username || typeof username !== "string" || !username.trim()) {
-      return res.status(400).json({ error: "اسم المستخدم مطلوب" });
+      return void res.status(400).json({ error: "اسم المستخدم مطلوب" });
     }
     if (!password || typeof password !== "string" || !password.trim()) {
-      return res.status(400).json({ error: "كلمة المرور مطلوبة" });
+      return void res.status(400).json({ error: "كلمة المرور مطلوبة" });
     }
 
     const passwordHash = await bcrypt.hash(password.trim(), 10);
@@ -2132,7 +2133,7 @@ router.delete("/admin/users/:id", requireAdmin, async (req, res) => {
       .where(eq(usersTable.id, userId)).limit(1);
     
     if (!user) {
-      return res.status(404).json({ error: "المستخدم غير موجود" });
+      return void res.status(404).json({ error: "المستخدم غير موجود" });
     }
     
     // فحص السجلات المالية
@@ -2170,7 +2171,7 @@ router.delete("/admin/users/:id", requireAdmin, async (req, res) => {
         }
       );
       
-      return res.json({
+      return void res.json({
         ok: true,
         archived: true,
         message: `تم أرشفة المستخدم (لديه ${orderCount?.count || 0} طلب، ${depositCount?.count || 0} إيداع). الحساب محظور وبياناته مخفية.`
@@ -2197,7 +2198,7 @@ router.post("/admin/users/bulk-ban", requireAdmin, async (req, res) => {
   try {
     const { userIds, banned } = req.body;
     if (!Array.isArray(userIds) || userIds.length === 0) {
-      return res.status(400).json({ error: "لم يتم تحديد أي مستخدمين" });
+      return void res.status(400).json({ error: "لم يتم تحديد أي مستخدمين" });
     }
 
     await db
@@ -2223,7 +2224,7 @@ router.post("/admin/users/bulk-delete", requireAdmin, async (req, res) => {
   try {
     const { userIds } = req.body;
     if (!Array.isArray(userIds) || userIds.length === 0) {
-      return res.status(400).json({ error: "لم يتم تحديد أي مستخدمين" });
+      return void res.status(400).json({ error: "لم يتم تحديد أي مستخدمين" });
     }
     
     const ids = userIds.map(Number).filter(Number.isFinite);
@@ -2296,10 +2297,10 @@ router.post("/admin/users/:id/notify", requireAdmin, async (req, res) => {
     const { title, content } = req.body;
     const userId = Number(req.params.id);
     if (isNaN(userId) || userId <= 0) {
-      return res.status(400).json({ error: "معرف المستخدم غير صالح" });
+      return void res.status(400).json({ error: "معرف المستخدم غير صالح" });
     }
     if (!content || typeof content !== "string" || !content.trim()) {
-      return res.status(400).json({ error: "محتوى الإشعار مطلوب" });
+      return void res.status(400).json({ error: "محتوى الإشعار مطلوب" });
     }
 
     const row = await createInternalNotification({
@@ -2310,7 +2311,7 @@ router.post("/admin/users/:id/notify", requireAdmin, async (req, res) => {
     });
 
     if (!row) {
-      return res.status(500).json({ error: "فشل إنشاء الإشعار في قاعدة البيانات" });
+      return void res.status(500).json({ error: "فشل إنشاء الإشعار في قاعدة البيانات" });
     }
 
     await logActivity(
@@ -3588,7 +3589,7 @@ router.post("/admin/notifications", requireAdmin, async (req, res) => {
   try {
     const { targetType, targetUserId, title, content } = req.body as any;
     if (!content || typeof content !== "string" || !content.trim()) {
-      return res.status(400).json({ error: "محتوى الإشعار مطلوب" });
+      return void res.status(400).json({ error: "محتوى الإشعار مطلوب" });
     }
 
     let parsedUserId: number | null = null;
@@ -3605,7 +3606,7 @@ router.post("/admin/notifications", requireAdmin, async (req, res) => {
     });
 
     if (!row) {
-      return res.status(500).json({ error: "فشل إنشاء الإشعار في قاعدة البيانات" });
+      return void res.status(500).json({ error: "فشل إنشاء الإشعار في قاعدة البيانات" });
     }
 
     await logActivity(
@@ -3741,7 +3742,7 @@ router.get("/admin/reports", requireAdmin, async (req, res) => {
 router.post("/admin/reports/email", requireAdmin, async (req, res) => {
   const { email } = req.body;
   if (!email) {
-    return res.status(400).json({ error: "البريد الإلكتروني مطلوب" });
+    return void res.status(400).json({ error: "البريد الإلكتروني مطلوب" });
   }
   await db
     .insert(settingsTable)
@@ -4361,7 +4362,7 @@ router.get("/admin/users/:id/vip-details", requireAdmin, async (req, res) => {
   try {
     const userId = Number(req.params.id);
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-    if (!user) return res.status(404).json({ error: "المستخدم غير موجود" });
+    if (!user) return void res.status(404).json({ error: "المستخدم غير موجود" });
 
     const totalSpent = Number(user.totalSpent || 0);
     const levels = await db
@@ -4727,7 +4728,7 @@ router.post("/admin/providers/:id/sync", requireAdmin, async (req, res) => {
   } catch (error: any) {
     console.error("🔥 Sync error:", error);
     if (error.code === 'ECONNABORTED' || error.message?.includes('timeout') || error.name === 'AbortError') {
-      return res.status(408).json({
+      return void res.status(408).json({
         error: 'انتهت مهلة الاتصال بمزود الخدمة (Timeout - 408). يرجى المحاولة لاحقاً، أو التأكد من استجابة خادم المزود.'
       });
     }
@@ -4807,7 +4808,7 @@ router.get("/admin/providers/:id/products", requireAdmin, async (req, res) => {
   } catch (error: any) {
     console.error("Fetch provider products error:", error);
     if (error.code === 'ECONNABORTED' || error.message?.includes('timeout') || error.name === 'AbortError') {
-      return res.status(408).json({
+      return void res.status(408).json({
         error: 'انتهت مهلة الاتصال بمزود الخدمة (Timeout - 408). يرجى المحاولة لاحقاً.'
       });
     }
@@ -4995,7 +4996,7 @@ router.post("/admin/provider-reports/:productId/restart", requireAdmin, async (r
   try {
     const productId = Number(req.params.productId);
     await db.update(productsTable)
-      .set({ available: true, active: true })
+      .set({ available: true })
       .where(eq(productsTable.id, productId));
     res.json({ ok: true, message: "تمت إعادة تشغيل وتفعيل الخدمة بنجاح" });
   } catch (err: any) {
@@ -5039,7 +5040,7 @@ router.get("/admin/provider-products/:providerId", requireAdmin, async (req, res
     const providerId = Number(req.params.providerId);
     const [provider] = await db.select().from(providersTable).where(eq(providersTable.id, providerId));
     if (!provider) {
-      return res.status(404).json({ error: "المزود غير موجود" });
+      return void res.status(404).json({ error: "المزود غير موجود" });
     }
 
     // Fetch existing locally imported products for this provider to cross-reference
@@ -5048,7 +5049,7 @@ router.get("/admin/provider-products/:providerId", requireAdmin, async (req, res
 
     const adapter = getAdapter(provider.providerType);
     if (!adapter) {
-      return res.json(localProds.map(p => ({
+      return void res.json(localProds.map(p => ({
         id: p.id,
         name: p.name,
         price: p.priceUsd,
@@ -5078,6 +5079,7 @@ router.get("/admin/provider-products/:providerId", requireAdmin, async (req, res
       })));
     }
 
+    if (!provider.apiKey) return void res.status(400).json({ error: "مفتاح المزود غير متوفر" });
     const remoteProds = await adapter.fetchProducts(provider.apiKey, provider.apiUrl || undefined);
     res.json(remoteProds.map((rp: any) => {
       const extId = String(rp.id || rp.externalServiceId || "");
@@ -5121,7 +5123,7 @@ router.get("/admin/provider-products/:providerId/:productId", requireAdmin, asyn
     const productId = req.params.productId;
     const [provider] = await db.select().from(providersTable).where(eq(providersTable.id, providerId));
     if (!provider) {
-      return res.status(404).json({ error: "المزود غير موجود" });
+      return void res.status(404).json({ error: "المزود غير موجود" });
     }
 
     const localProds = await db.select().from(productsTable).where(eq(productsTable.providerId, providerId));
@@ -5129,8 +5131,8 @@ router.get("/admin/provider-products/:providerId/:productId", requireAdmin, asyn
 
     const adapter = getAdapter(provider.providerType);
     if (!adapter) {
-      if (!matchedLocal) return res.status(404).json({ error: "المنتج غير موجود" });
-      return res.json({
+      if (!matchedLocal) return void res.status(404).json({ error: "المنتج غير موجود" });
+      return void res.json({
         id: matchedLocal.id,
         name: matchedLocal.name,
         price: matchedLocal.priceUsd,
@@ -5145,10 +5147,11 @@ router.get("/admin/provider-products/:providerId/:productId", requireAdmin, asyn
       });
     }
 
+    if (!provider.apiKey) return void res.status(400).json({ error: "مفتاح المزود غير متوفر" });
     const remoteProds = await adapter.fetchProducts(provider.apiKey, provider.apiUrl || undefined);
     const found = remoteProds.find(rp => String(rp.id) === String(productId) || String(rp.externalServiceId) === String(productId));
     if (!found) {
-      return res.status(404).json({ error: "المنتج غير موجود لدى المزود" });
+      return void res.status(404).json({ error: "المنتج غير موجود لدى المزود" });
     }
 
     res.json({
@@ -5261,7 +5264,7 @@ router.post("/admin/provider-products/import", requireAdmin, async (req, res) =>
     const itemsToImport: any[] = Array.isArray(body.products) ? body.products : [body];
 
     if (itemsToImport.length === 0) {
-      return res.status(400).json({ error: "لم يتم تحديد أي منتجات للاستيراد" });
+      return void res.status(400).json({ error: "لم يتم تحديد أي منتجات للاستيراد" });
     }
 
     const defaultProviderId = body.providerId ? Number(body.providerId) : undefined;
@@ -5276,9 +5279,9 @@ router.post("/admin/provider-products/import", requireAdmin, async (req, res) =>
     for (const item of itemsToImport) {
       const providerId = Number(item.providerId || defaultProviderId);
       const name = String(item.name || "").trim();
-      const extServiceId = String(item.externalServiceId || item.providerProductId || item.id || "");
+      const extServiceId = Number(item.externalServiceId || item.providerProductId || item.id || "");
 
-      if (!providerId || !name) {
+      if (!providerId || !name || !Number.isSafeInteger(extServiceId) || extServiceId <= 0) {
         continue;
       }
 
@@ -6077,6 +6080,7 @@ router.put(["/admin/product-page-settings", "/admin/product-page-config"], requi
 router.get("/admin/settings/:key", requireAdmin, async (req, res) => {
   try {
     const key = req.params.key;
+    if (typeof key !== "string") return void res.sendStatus(400);
     const rows = await db.select().from(settingsTable).where(eq(settingsTable.key, key));
     if (rows.length > 0) {
       res.json({ key, value: rows[0].value });
@@ -6177,7 +6181,7 @@ router.get("/admin/identity-verifications", requireAdmin, async (req, res) => {
 router.get("/admin/identity-verifications/:id", requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "معرف الطلب غير صحيح" });
+    if (isNaN(id)) return void res.status(400).json({ error: "معرف الطلب غير صحيح" });
 
     const rows: any = await db.execute(sql`
       SELECT 
@@ -6205,7 +6209,7 @@ router.get("/admin/identity-verifications/:id", requireAdmin, async (req, res) =
     `);
 
     if (!rows?.rows?.length) {
-      return res.status(404).json({ error: "طلب التوثيق غير موجود" });
+      return void res.status(404).json({ error: "طلب التوثيق غير موجود" });
     }
 
     res.json({ verification: rows.rows[0] });
@@ -6218,7 +6222,7 @@ router.get("/admin/identity-verifications/:id", requireAdmin, async (req, res) =
 router.patch("/admin/identity-verifications/:id/approve", requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "معرف الطلب غير صحيح" });
+    if (isNaN(id)) return void res.status(400).json({ error: "معرف الطلب غير صحيح" });
 
     const adminId = (req.session as any)?.adminId || null;
 
@@ -6233,7 +6237,7 @@ router.patch("/admin/identity-verifications/:id/approve", requireAdmin, async (r
     `);
 
     if (!resRows?.rows?.length) {
-      return res.status(404).json({ error: "طلب التوثيق غير موجود" });
+      return void res.status(404).json({ error: "طلب التوثيق غير موجود" });
     }
 
     const updated = resRows.rows[0];
@@ -6255,7 +6259,7 @@ router.patch("/admin/identity-verifications/:id/approve", requireAdmin, async (r
 router.patch("/admin/identity-verifications/:id/reject", requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "معرف الطلب غير صحيح" });
+    if (isNaN(id)) return void res.status(400).json({ error: "معرف الطلب غير صحيح" });
 
     const { reason } = req.body || {};
     const cleanReason = String(reason || "").trim() || "تم رفض طلب التوثيق لعدم استيفاء الشروط أو عدم وضوح الصور.";
@@ -6272,7 +6276,7 @@ router.patch("/admin/identity-verifications/:id/reject", requireAdmin, async (re
     `);
 
     if (!resRows?.rows?.length) {
-      return res.status(404).json({ error: "طلب التوثيق غير موجود" });
+      return void res.status(404).json({ error: "طلب التوثيق غير موجود" });
     }
 
     const updated = resRows.rows[0];
@@ -6548,14 +6552,7 @@ router.get(
       const rows = await db.select().from(settingsTable);
       const map = new Map(rows.map((r) => [r.key, r.value]));
 
-      let config = map.get("auth_pages_config");
-      if (typeof config === "string") {
-        try {
-          config = JSON.parse(config);
-        } catch {
-          config = null;
-        }
-      }
+      const config = readObjectSetting<typeof DEFAULT_AUTH_PAGES_CONFIG>(map.get("auth_pages_config"));
 
       // Merge with defaults
       const mergedConfig = {
@@ -6679,7 +6676,7 @@ router.post("/admin/cron/:jobName/run", requireAdmin, async (req, res) => {
       "تنظيف الجلسات والملفات المؤقتة",
     ];
 
-    if (!allowedJobs.includes(jobName)) {
+    if (typeof jobName !== "string" || !allowedJobs.includes(jobName)) {
       return res.status(400).json({ error: "مهمة غير معروفة" });
     }
 

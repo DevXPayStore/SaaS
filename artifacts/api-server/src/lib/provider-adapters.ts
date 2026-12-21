@@ -30,6 +30,8 @@ export interface ProviderAdapter {
   }
   
   export interface ProviderProduct {
+    externalServiceId?: string | number;
+    category?: string;
     id: number | string;
     name: string;
     price: number;

@@ -182,7 +182,7 @@ export async function notifyAdminsAboutDeposit(args: {
   depositId: number;
   amount: number;
   currency: "USD" | "SYP";
-  telegramId: string;
+  telegramId: string | null;
   username: string;
   transactionId: string;
   proofImage?: string | null;
@@ -198,7 +198,7 @@ export async function notifyAdminsAboutDeposit(args: {
     `عملية إيداع جديدة 💵\n` +
     `رقم العملية: <code>${args.depositId}</code>\n` +
     `قيمة الإيداع: <b>${amountLabel}</b>\n` +
-    `إيداع من: <code>${args.telegramId}</code> (${args.username})\n` +
+    `إيداع من: <code>${args.telegramId ?? "—"}</code> (${args.username})\n` +
     `رقم المعاملة: <code>${args.transactionId}</code>\n` +
     receiptLabel +
     `\nاختر الإجراء:`;
@@ -210,12 +210,13 @@ export async function notifyAdminsAboutDeposit(args: {
 }
 
 export async function notifyUserDepositApproved(args: {
-  telegramId: string;
+  telegramId: string | null;
   addedUsd: number;
   currentUsd: number;
   operationNumber: string;
   messageId?: number | null;
 }) {
+  if (!args.telegramId) return;
   const msg =
     `<b>✅ تم التحقق بنجاح!</b>\n` +
     `<b>تمت إضافة</b> ${args.addedUsd.toFixed(3)}$ <b>إلى رصيدك.</b>\n` +
@@ -230,11 +231,12 @@ export async function notifyUserDepositApproved(args: {
   await sendTelegramMessage("store", args.telegramId, msg);
 }
 export async function notifyUserDepositPending(args: {
-  telegramId: string;
+  telegramId: string | null;
   operationNumber: string;
   amount: number;
   currency: "USD" | "SYP";
 }): Promise<number | null> {
+  if (!args.telegramId) return null;
   const amountLabel = args.currency === "USD" ? `${args.amount.toFixed(3)}$` : `${args.amount.toFixed(0)}.SY`;
   const msg =
     `<b>⏳ تم استلام طلب الإيداع الخاص بك وهو الآن قيد المراجعة.</b>\n` +
@@ -245,9 +247,10 @@ export async function notifyUserDepositPending(args: {
   return Number.isFinite(messageId) ? messageId : null;
 }
 export async function notifyUserDepositRejected(args: {
-  telegramId: string;
+  telegramId: string | null;
   operationNumber: string;
 }) {
+  if (!args.telegramId) return;
   const msg =
     `❌ تم رفض عملية الإيداع.\n` +
     `لم يتم العثور على عملية دفع مطابقة أو أن المبلغ غير صحيح.\n\n` +
@@ -255,7 +258,7 @@ export async function notifyUserDepositRejected(args: {
   await sendTelegramMessage("store", args.telegramId, msg);
 }
 export async function notifyUserOrderCreated(args: {
-  telegramId: string;
+  telegramId: string | null;
   productName: string;
   priceUsd: number;
   balanceBefore: number;
@@ -265,6 +268,7 @@ export async function notifyUserOrderCreated(args: {
   status: string;
   details: string;
 }) {
+  if (!args.telegramId) return;
   const isAccepted = args.status === "accept";
   const isRejected = args.status === "reject";
   const statusLabel = isAccepted ? "مكتمل" : isRejected ? "مرفوض" : "قيد الانتظار";
@@ -295,12 +299,13 @@ export async function notifyUserOrderCreated(args: {
 }
 
 export async function notifyUserOrderStatusChanged(args: {
-  telegramId: string;
+  telegramId: string | null;
   orderNumber: string;
   productName: string;
   status: "accept" | "reject" | "wait" | string;
   note?: string;
 }) {
+  if (!args.telegramId) return;
   const statusLabel =
     args.status === "accept" ? "✅ مكتمل" : args.status === "reject" ? "❌ مرفوض" : "⏳ قيد الانتظار";
 

@@ -179,7 +179,8 @@ async function reserveShamCashTransactionRef(args: {
 type ApproveDepositAtomicResult =
   | { success: true; alreadyProcessed: false; deposit: any }
   | { success: true; alreadyProcessed: true; deposit: any }
-  | { success: false; error: "not_found" }
+  | { success: false; error: "not_found"; message?: string }
+  | { success: false; error: "already_processed" | "db_error"; message: string }
   | { success: false; error: "ref_already_used"; message: string }
   | { success: false; error: "duplicate_ref"; message: string }
   | { success: false; error: "invalid_ref"; message: string }
@@ -246,6 +247,7 @@ async function approveShamCashDepositAtomic(params: {
     paidAmount?: number | string | null;
     amount?: number | string | null;
     currency?: string | null;
+    occurredAt?: string;
   } | null;
 }): Promise<ApproveDepositAtomicResult> {
   await ensureShamCashRefsTable();
@@ -1154,7 +1156,7 @@ async function applyDepositStatusChangeAuto(id: number, status: "approved" | "re
           userId: user.id,
           id: dep.id,
           amountUsd: dep.amountUsd,
-          amountSyp: dep.amountSyp,
+          amountSyp: dep.amountSyp ?? undefined,
           currency: dep.currency,
         });
       } else {
@@ -1471,7 +1473,7 @@ router.get("/deposits", async (req, res) => {
   await syncPendingShamCashDepositsForUser(user.id);
   const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
   const method = typeof req.query.method === "string" ? req.query.method.trim() : undefined;
-  const conds = [eq(depositsTable.userId, user.id)];
+  const conds: (ReturnType<typeof or>)[] = [eq(depositsTable.userId, user.id)];
 
   // فلترة الحالة - استبعاد "all" والقيم الفارغة بشكل صريح
   if (status && typeof status === "string" && status !== "all" && status !== "") {
@@ -2122,6 +2124,7 @@ router.post("/deposits/binance/submit-ref", async (req, res) => {
 
     // Notify admins via Telegram about this deposit request
     try {
+      if (updated.currency !== "USD" && updated.currency !== "SYP") throw new Error("Unsupported notification currency");
       await notifyAdminsAboutDeposit({
         depositId: updated.id,
         amount: Number(updated.amountUsd),

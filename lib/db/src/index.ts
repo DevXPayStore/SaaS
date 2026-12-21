@@ -420,7 +420,9 @@ if (!db) {
   };
 }
 
-export { pool, db };
+export { pool };
+const database: import("drizzle-orm/node-postgres").NodePgDatabase<typeof schema> = db;
+export { database as db };
 export * from "./schema/index.js";
 
 

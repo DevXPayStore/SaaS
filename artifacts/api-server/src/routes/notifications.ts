@@ -66,7 +66,7 @@ async function handleGetUnreadCount(req: Request, res: Response) {
   try {
     const user = await getCurrentUserOptional(req);
     if (!user?.id) {
-      return res.json({ count: 0 });
+      return void res.json({ count: 0 });
     }
 
     const currentUserId = user.id;
@@ -106,12 +106,12 @@ async function handleMarkAsRead(req: Request, res: Response) {
   try {
     const user = await getCurrentUserOptional(req);
     if (!user?.id) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
 
     const id = Number(req.params.id);
     if (isNaN(id) || id <= 0) {
-      return res.status(400).json({ error: "معرف الإشعار غير صالح" });
+      return void res.status(400).json({ error: "معرف الإشعار غير صالح" });
     }
 
     const [updated] = await db
@@ -135,7 +135,7 @@ async function handleMarkAsRead(req: Request, res: Response) {
     res.json({ ok: true, notification: updated });
   } catch (error: any) {
     if (error?.statusCode === 401) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
     console.error("Mark notification as read error:", error);
     res.status(500).json({ error: error.message || "فشل تحديد الإشعار كمقروء" });
@@ -150,7 +150,7 @@ async function handleMarkAllAsRead(req: Request, res: Response) {
   try {
     const user = await getCurrentUserOptional(req);
     if (!user?.id) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
 
     const currentUserId = user.id;
@@ -181,7 +181,7 @@ async function handleMarkAllAsRead(req: Request, res: Response) {
     res.json({ ok: true, message: "تم تحديد جميع الإشعارات كمقروءة" });
   } catch (error: any) {
     if (error?.statusCode === 401) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
     console.error("Mark all notifications as read error:", error);
     res.status(500).json({ error: error.message || "فشل تحديث حالة الإشعارات" });
@@ -196,12 +196,12 @@ async function handleDeleteNotification(req: Request, res: Response) {
   try {
     const user = await getCurrentUserOptional(req);
     if (!user?.id) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
 
     const id = Number(req.params.id);
     if (isNaN(id) || id <= 0) {
-      return res.status(400).json({ error: "معرف الإشعار غير صالح" });
+      return void res.status(400).json({ error: "معرف الإشعار غير صالح" });
     }
 
     await db
@@ -215,7 +215,7 @@ async function handleDeleteNotification(req: Request, res: Response) {
     res.json({ ok: true, message: "تم حذف الإشعار بنجاح" });
   } catch (error: any) {
     if (error?.statusCode === 401) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
     console.error("Delete notification error:", error);
     res.status(500).json({ error: error.message || "فشل حذف الإشعار" });
@@ -230,7 +230,7 @@ async function handleDeleteAllNotifications(req: Request, res: Response) {
   try {
     const user = await getCurrentUserOptional(req);
     if (!user?.id) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
 
     const currentUserId = user.id;
@@ -241,7 +241,7 @@ async function handleDeleteAllNotifications(req: Request, res: Response) {
     res.json({ ok: true, message: "تم حذف جميع إشعاراتك بنجاح" });
   } catch (error: any) {
     if (error?.statusCode === 401) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return void res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
     }
     console.error("Delete all notifications error:", error);
     res.status(500).json({ error: error.message || "فشل حذف الإشعارات" });
@@ -256,7 +256,7 @@ router.post("/notifications", requireAdmin, async (req: Request, res: Response) 
   try {
     const { targetType, targetUserId, title, content } = req.body;
     if (!content || typeof content !== "string" || !content.trim()) {
-      return res.status(400).json({ error: "محتوى الإشعار مطلوب" });
+      return void res.status(400).json({ error: "محتوى الإشعار مطلوب" });
     }
 
     const row = await createInternalNotification({
@@ -267,7 +267,7 @@ router.post("/notifications", requireAdmin, async (req: Request, res: Response) 
     });
 
     if (!row) {
-      return res.status(500).json({ error: "تعذر حفظ الإشعار" });
+      return void res.status(500).json({ error: "تعذر حفظ الإشعار" });
     }
 
     res.json(row);

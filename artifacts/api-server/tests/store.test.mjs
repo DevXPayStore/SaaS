@@ -15,6 +15,7 @@ test("profile bans and per-user order totals", async (t) => {
   t.after(() => pool.end());
   const { generateUserToken } = await import("../src/lib/currentUser.ts");
   const app = express();
+  app.use((await import("../src/routes/meta.ts")).default);
   app.use((await import("../src/routes/profile.ts")).default);
   app.use((await import("../src/routes/orders.ts")).default);
   const server = app.listen(0, "127.0.0.1");
@@ -23,6 +24,13 @@ test("profile bans and per-user order totals", async (t) => {
   const key = randomUUID();
   const insert = async (sql, args) => (await pool.query(sql + " RETURNING id", args)).rows[0].id;
   try {
+    for (const path of ["/public/auth-pages-config", "/public/contact-config"]) {
+      const response = await get(path);
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.success, true);
+      assert.ok(body.config.styles || body.config.common?.styles);
+    }
     const id = await insert("INSERT INTO users(username,telegram_id,display_id,banned) VALUES ($1,$1,$1,true)", [key]);
     const bearer = { authorization: "Bearer " + generateUserToken({ id, username: key, role: "user" }) };
     assert.equal((await get("/me", bearer)).status, 403);
@@ -46,4 +54,22 @@ test("profile bans and per-user order totals", async (t) => {
     await pool.query("DELETE FROM categories WHERE name=$1", [key]);
     await pool.query("DELETE FROM users WHERE username=$1", [key]);
   }
+});
+
+test("settings support JSONB and legacy text, ignoring malformed input", async () => {
+  const { readObjectSetting } = await import("../src/lib/settings.ts");
+  const setting = { common: { styles: { color: "#fff" } } };
+  for (const value of [setting, JSON.stringify(setting)]) {
+    assert.deepEqual(readObjectSetting(value), setting);
+  }
+  for (const invalid of [null, [], "[]", "{", "null", 42]) {
+    assert.equal(readObjectSetting(invalid), undefined);
+  }
+});
+
+test("skip Telegram delivery for web-only customers", async () => {
+  const { notifyUserDepositPending } = await import("../src/lib/telegram.ts");
+  assert.equal(await notifyUserDepositPending({
+    telegramId: null, operationNumber: "100", amount: 1, currency: "USD",
+  }), null);
 });

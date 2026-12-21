@@ -554,7 +554,7 @@ router.get("/orders", async (req, res) => {
   const user = await getOrCreateCurrentUser(req);
   maybeSyncOrdersInBackground(user.id);
   const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
-  const conds = [eq(ordersTable.userId, user.id)];
+  const conds: (ReturnType<typeof or>)[] = [eq(ordersTable.userId, user.id)];
 
   // فلترة الحالة - استبعاد "all" والقيم الفارغة بشكل صريح
   if (status && typeof status === "string" && status !== "all" && status !== "") {

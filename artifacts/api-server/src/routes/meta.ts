@@ -1,3 +1,4 @@
+import { readObjectSetting } from "../lib/settings.js";
 import { Router, type IRouter, type Response } from "express";
 import { db, paymentMethodsTable, settingsTable, socialLinksTable } from "@workspace/db";
 import { asc, eq, sql } from "drizzle-orm";
@@ -151,21 +152,20 @@ router.get(["/theme", "/theme-settings", "/public/theme-settings", "/admin/theme
       return fallback;
     };
 
-    const parseJsonSetting = (key: string) => {
-      let val = map.get(key);
-      if (typeof val === "string") {
-        try {
-          val = JSON.parse(val);
-        } catch {}
-      }
-      return val && typeof val === "object" ? val : {};
+    type Colors = Record<string, string>;
+    type PageStyle = {
+      common?: { styles?: Colors };
+      style?: Colors;
+      styles?: Colors;
     };
+    const parseJsonSetting = (key: string): PageStyle =>
+      readObjectSetting<PageStyle>(map.get(key)) ?? {};
 
     // Parse legacy/section JSON configs if present for fallback
     const authPagesConfig = parseJsonSetting("auth_pages_config");
     const authStyles = authPagesConfig?.common?.styles || {};
 
-    const productPageStyle = parseJsonSetting("product_page_style");
+    const productPageStyle = readObjectSetting<Colors>(map.get("product_page_style")) ?? {};
 
     const aboutPageConfig = { ...parseJsonSetting("about_page_config"), ...parseJsonSetting("about_us_config") };
     const aboutStyle = aboutPageConfig?.style || {};
@@ -1029,12 +1029,9 @@ const getPublicContactConfigHandler = async (_req: any, res: any) => {
     const rows = await db.select().from(settingsTable);
     const map = new Map(rows.map((row) => [row.key, row.value]));
 
-    let config = map.get("contact_page_config");
-    if (!config) {
-      config = DEFAULT_PUBLIC_CONTACT_CONFIG;
-    } else if (typeof config === "string") {
-      try { config = JSON.parse(config); } catch { config = DEFAULT_PUBLIC_CONTACT_CONFIG; }
-    }
+    let config = readObjectSetting<Record<string, unknown> & { styles?: Record<string, string> }>(
+      map.get("contact_page_config")
+    ) ?? DEFAULT_PUBLIC_CONTACT_CONFIG;
 
     if (config && config.styles && typeof config.styles === "object") {
       const sanitizedStyles: Record<string, string> = { ...config.styles };
@@ -1308,14 +1305,7 @@ const getPublicAuthPagesConfigHandler = async (_req: any, res: any) => {
     const rows = await db.select().from(settingsTable);
     const map = new Map(rows.map((r) => [r.key, r.value]));
 
-    let config = map.get("auth_pages_config");
-    if (typeof config === "string") {
-      try {
-        config = JSON.parse(config);
-      } catch {
-        config = null;
-      }
-    }
+    const config = readObjectSetting<typeof DEFAULT_STORE_AUTH_CONFIG>(map.get("auth_pages_config"));
 
     const mergedConfig = {
       login: {
