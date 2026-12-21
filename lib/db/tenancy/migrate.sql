@@ -98,3 +98,66 @@ BEGIN
     END IF;
   END LOOP;
 END $migration$;
+
+-- Platform identities are provisioned separately and never granted to the store service.
+CREATE TABLE IF NOT EXISTS platform_admins (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  username text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  active boolean NOT NULL DEFAULT false
+);
+CREATE TABLE IF NOT EXISTS store_memberships (
+  store_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.store_id',true),'')::uuid REFERENCES stores(id),
+  admin_id integer NOT NULL,
+  role text NOT NULL CHECK (role IN ('owner','staff')),
+  permissions jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(permissions)='object'),
+  active boolean NOT NULL DEFAULT false,
+  PRIMARY KEY(store_id,admin_id),
+  FOREIGN KEY(store_id,admin_id) REFERENCES admins(store_id,id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_store_owner ON store_memberships(store_id)
+  WHERE role='owner' AND active;
+CREATE TABLE IF NOT EXISTS store_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  store_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.store_id',true),'')::uuid REFERENCES stores(id),
+  user_id integer,
+  admin_id integer,
+  expires_at timestamptz NOT NULL,
+  CHECK (num_nonnulls(user_id,admin_id)=1),
+  FOREIGN KEY(store_id,user_id) REFERENCES users(store_id,id) ON DELETE CASCADE,
+  FOREIGN KEY(store_id,admin_id) REFERENCES store_memberships(store_id,admin_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS session_customer ON store_sessions(store_id,user_id);
+CREATE INDEX IF NOT EXISTS session_admin ON store_sessions(store_id,admin_id);
+CREATE INDEX IF NOT EXISTS session_expiry ON store_sessions(expires_at);
+
+DO $identity$
+DECLARE tab text;
+BEGIN
+  FOREACH tab IN ARRAY ARRAY['store_memberships','store_sessions'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY',tab);
+    EXECUTE format('DROP POLICY IF EXISTS store_isolation ON %I',tab);
+    EXECUTE format($policy$CREATE POLICY store_isolation ON %I
+      USING (store_id=NULLIF(current_setting('app.store_id',true),'')::uuid)
+      WITH CHECK (store_id=NULLIF(current_setting('app.store_id',true),'')::uuid)$policy$,tab);
+  END LOOP;
+END $identity$;
+
+CREATE OR REPLACE FUNCTION revoke_store_sessions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_TABLE_NAME='users' THEN
+    DELETE FROM store_sessions WHERE store_id=OLD.store_id AND user_id=OLD.id;
+  ELSIF TG_TABLE_NAME='admins' THEN
+    DELETE FROM store_sessions WHERE store_id=OLD.store_id AND admin_id=OLD.id;
+  ELSE
+    DELETE FROM store_sessions WHERE store_id=OLD.store_id AND admin_id=OLD.admin_id;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER revoke_customer_sessions AFTER UPDATE OF banned,password_hash ON users
+  FOR EACH ROW WHEN (OLD.banned IS DISTINCT FROM NEW.banned OR OLD.password_hash IS DISTINCT FROM NEW.password_hash)
+  EXECUTE FUNCTION revoke_store_sessions();
+CREATE OR REPLACE TRIGGER revoke_admin_sessions AFTER UPDATE OF active,password,two_factor_secret ON admins
+  FOR EACH ROW EXECUTE FUNCTION revoke_store_sessions();
+CREATE OR REPLACE TRIGGER revoke_membership_sessions AFTER UPDATE OF active,role ON store_memberships
+  FOR EACH ROW EXECUTE FUNCTION revoke_store_sessions();

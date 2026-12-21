@@ -1,3 +1,4 @@
+import { ADMIN_SECTIONS, type AdminSection } from "./adminSections.js";
 import session from "express-session";
 import type { RequestHandler, Request, Response, NextFunction } from "express";
 import { db, adminsTable, settingsTable } from "@workspace/db";
@@ -159,26 +160,7 @@ export function requirePermission(section: string): RequestHandler {
 // Route Classifier + Global Permission Middleware — Task #89
 // ============================================================
 
-export const ADMIN_SECTIONS = [
-  "الطلبات",
-  "الإيداعات",
-  "المستخدمون",
-  "الأقسام",
-  "المنتجات",
-  "طرق الدفع",
-  "البانرات",
-  "الأخبار",
-  "المزودون",
-  "الكوبونات",
-  "VIP",
-  "الإشعارات",
-  "الإعدادات",
-  "النسخ الاحتياطي",
-  "المشرفون",
-  "سجل النشاط",
-] as const;
-
-export type AdminSection = (typeof ADMIN_SECTIONS)[number];
+export { ADMIN_SECTIONS, type AdminSection } from "./adminSections.js";
 
 /**
  * Normalizes an admin route URL path for classification.

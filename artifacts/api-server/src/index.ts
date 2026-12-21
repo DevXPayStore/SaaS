@@ -1,7 +1,8 @@
 import { logger } from "./lib/logger";
 
-const app = process.env.STORE_MODE === "catalog"
-  ? await (await import("./tenantCatalog.js")).createTenantCatalog()
+const mode = process.env.STORE_MODE;
+const app = mode === "catalog" || mode === "identity"
+  ? await (await import("./tenantCatalog.js")).createTenantCatalog(undefined, mode === "identity")
   : (await import("./app.js")).default;
 
 // Uncaught exception & rejection handlers to prevent sudden silent exits
