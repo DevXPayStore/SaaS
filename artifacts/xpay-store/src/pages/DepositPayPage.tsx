@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import {
   ChevronRight,
+  AlertCircle,
   CheckCircle2,
   Copy,
   Wallet,

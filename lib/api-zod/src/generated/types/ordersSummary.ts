@@ -7,6 +7,7 @@
  */
 
 export interface OrdersSummary {
+  rejectCount: number;
   totalAcceptedUsd: number;
   waitCount: number;
   acceptCount: number;

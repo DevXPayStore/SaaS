@@ -280,6 +280,10 @@ components:
       type: object
       properties:
         id: { type: string }
+        displayId: { type: string }
+        avatarUrl: { type: [string, "null"] }
+        email: { type: string }
+        vipLevel: { type: integer }
         telegramId: { type: string }
         username: { type: string }
         balanceUsd: { type: number }
@@ -386,8 +390,9 @@ components:
         totalAcceptedUsd: { type: number }
         waitCount: { type: integer }
         acceptCount: { type: integer }
+        rejectCount: { type: integer }
         totalCount: { type: integer }
-      required: [totalAcceptedUsd, waitCount, acceptCount, totalCount]
+      required: [totalAcceptedUsd, waitCount, acceptCount, rejectCount, totalCount]
 
     Deposit:
       type: object

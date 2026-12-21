@@ -70,6 +70,15 @@ function normalizeUsername(input?: string | null): string {
   return raw.slice(0, 64);
 }
 
+export class BannedUserError extends Error {
+  readonly statusCode = 403;
+  readonly publicMessage = "هذا الحساب محظور.";
+
+  constructor() {
+    super("user_banned");
+  }
+}
+
 function identityError(message = "identity_missing"): never {
   const err: any = new Error(message);
   err.statusCode = 401;
@@ -229,6 +238,7 @@ async function upsertCurrentUserByIdentity(identity: { telegramId: string; usern
 
   if (existing.length > 0) {
     const current = existing[0]!;
+    if (current.banned) throw new BannedUserError();
     let shouldUpdate = false;
     const updates: Partial<typeof usersTable.$inferInsert> = {};
 

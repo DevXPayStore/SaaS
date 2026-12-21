@@ -3,6 +3,7 @@ import { db, usersTable, vipMembershipsTable } from "@workspace/db";
 import { eq, and, ne, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import {
+  BannedUserError,
   getOrCreateCurrentUser,
   getVipBadge,
   generateUserToken,
@@ -90,6 +91,9 @@ async function handleGetProfile(req: Request, res: Response) {
       isVerified: identityVerified,
     });
   } catch (error: any) {
+    if (error instanceof BannedUserError) {
+      return res.status(error.statusCode).json({ error: error.publicMessage });
+    }
     return res.status(200).json({
       id: "0",
       displayId: "1001",

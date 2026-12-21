@@ -20,6 +20,10 @@ export const HealthCheckResponse = zod.object({
 export const GetProfileResponse = zod.object({
   id: zod.string(),
   telegramId: zod.string(),
+  displayId: zod.string().optional(),
+  avatarUrl: zod.string().nullish(),
+  email: zod.string().optional(),
+  vipLevel: zod.number().int().optional(),
   username: zod.string(),
   balanceUsd: zod.number(),
   balanceSyp: zod.number(),
@@ -241,6 +245,7 @@ export const GetOrdersSummaryResponse = zod.object({
   totalAcceptedUsd: zod.number(),
   waitCount: zod.number(),
   acceptCount: zod.number(),
+  rejectCount: zod.number().int(),
   totalCount: zod.number(),
 });
 

@@ -8,6 +8,10 @@
 import type { UserProfileRole } from "./userProfileRole";
 
 export interface UserProfile {
+  displayId?: string;
+  avatarUrl?: string | null;
+  email?: string;
+  vipLevel?: number;
   id: string;
   telegramId: string;
   username: string;

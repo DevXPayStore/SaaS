@@ -19,6 +19,10 @@ export const UserProfileRole = {
 } as const;
 
 export interface UserProfile {
+  displayId?: string;
+  avatarUrl?: string | null;
+  email?: string;
+  vipLevel?: number;
   id: string;
   telegramId: string;
   username: string;
@@ -151,6 +155,7 @@ export interface CreateOrderBody {
 }
 
 export interface OrdersSummary {
+  rejectCount: number;
   totalAcceptedUsd: number;
   waitCount: number;
   acceptCount: number;

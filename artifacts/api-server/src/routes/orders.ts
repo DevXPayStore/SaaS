@@ -588,6 +588,7 @@ router.get("/orders/summary", async (req, res) => {
       total: sql<number>`coalesce(sum(case when status in ('accept', 'completed', 'approved') then total_usd else 0 end), 0)::float`,
       waitCount: sql<number>`count(*) filter (where status in ('wait', 'pending', 'processing'))::int`,
       acceptCount: sql<number>`count(*) filter (where status in ('accept', 'completed', 'approved'))::int`,
+      rejectCount: sql<number>`count(*) filter (where status in ('reject', 'rejected', 'failed', 'cancelled', 'canceled', 'error'))::int`,
       totalCount: sql<number>`count(*)::int`,
     })
     .from(ordersTable)
@@ -599,6 +600,7 @@ router.get("/orders/summary", async (req, res) => {
       totalAcceptedUsd: Number(r.total),
       waitCount: r.waitCount,
       acceptCount: r.acceptCount,
+      rejectCount: r.rejectCount,
       totalCount: r.totalCount,
     }),
   );

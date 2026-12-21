@@ -153,7 +153,7 @@ export default function DepositPage() {
 
     Promise.all([
       getPublicJson<{ use_legacy_deposit_page?: boolean }>("/public/deposit-config").catch(() => null),
-      getPublicJson<UiPaymentMethod[]>("/payment-methods").catch(() => []),
+      getPublicJson<UiPaymentMethod[]>("/payment-methods").catch((): UiPaymentMethod[] => []),
     ])
       .then(([configData, methodsData]) => {
         if (cancelled) return;

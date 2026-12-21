@@ -1,4 +1,4 @@
-import { useGetProduct, getGetProductQueryKey, useCreateOrder, useListProducts } from "@workspace/api-client-react";
+import { useGetProduct, getGetProductQueryKey, useCreateOrder, useListProducts, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useRoute, useLocation, Link } from "wouter";
 import {
   ChevronRight,
@@ -183,6 +183,7 @@ interface SectionConfig {
 }
 
 interface CustomizationConfig {
+  title_color?: string;
   image_size: string;
   price_color: string;
   button_color: string;
@@ -330,7 +331,7 @@ export default function ProductDetail() {
   const categoryId = product?.categoryId ? String(product.categoryId) : undefined;
   const { data: relatedProductsResponse } = useListProducts(
     { categoryId },
-    { query: { enabled: !!categoryId } }
+    { query: { enabled: !!categoryId, queryKey: getListProductsQueryKey({ categoryId }) } }
   );
 
   const relatedProducts = useMemo(() => {
