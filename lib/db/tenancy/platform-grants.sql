@@ -9,3 +9,4 @@ GRANT USAGE ON SEQUENCE admins_id_seq TO platform_web;
 GRANT SELECT, INSERT, UPDATE ON rental_plans TO platform_web;
 GRANT SELECT, INSERT ON rental_receipts TO platform_web;
 GRANT INSERT(access_until), UPDATE(plan_code,paid_until,access_until) ON stores TO platform_web;
+GRANT INSERT(host,store_id,challenge,verified_at,is_primary), UPDATE(challenge,verified_at,is_primary), DELETE ON store_domains TO platform_web;

@@ -217,3 +217,9 @@ CREATE TABLE IF NOT EXISTS rental_receipts (
   ends_at timestamptz NOT NULL CHECK(ends_at>starts_at)
 );
 CREATE INDEX IF NOT EXISTS rental_recent ON rental_receipts(received_at DESC);
+
+ALTER TABLE store_domains
+  ADD COLUMN IF NOT EXISTS challenge text,
+  ADD COLUMN IF NOT EXISTS is_primary boolean NOT NULL DEFAULT false CHECK (NOT is_primary OR verified_at IS NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS one_primary_domain ON store_domains(store_id) WHERE is_primary;
+ALTER TABLE platform_audit ADD COLUMN IF NOT EXISTS domain_host text;

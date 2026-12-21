@@ -44,6 +44,7 @@ export async function createTenantCatalog(
       AND has_table_privilege('users', 'SELECT') = ${identity}
       AND has_table_privilege('admins', 'SELECT') = ${identity}
       AND NOT has_table_privilege('store_domains', 'INSERT,UPDATE,DELETE')
+      AND NOT has_any_column_privilege('store_domains','INSERT,UPDATE')
       AND NOT has_table_privilege('stores', 'INSERT,UPDATE,DELETE') AS safe
     FROM pg_roles r CROSS JOIN pg_class c
     WHERE r.rolname=current_user AND c.oid IN (

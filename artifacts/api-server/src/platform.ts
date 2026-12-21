@@ -1,3 +1,10 @@
+import {
+  manageDomain,
+  assignSubdomain,
+  validHost,
+  lookupTxt,
+  DomainConflict,
+} from "./lib/domains.js";
 import { bill, billingOverview } from "./lib/rentals.js";
 import express from "express";
 import cookieParser from "cookie-parser";
@@ -21,8 +28,19 @@ const options = {
 export async function createPlatform(
   database = db,
   host = process.env.PLATFORM_HOST,
+  zone = process.env.STORE_BASE_DOMAIN ?? "",
+  lookup = lookupTxt,
 ) {
-  if (!host || !/^[a-z0-9.-]+$/.test(host))
+  if (
+    !host ||
+    !validHost(host) ||
+    (zone &&
+      (!validHost(zone) ||
+        zone.length > 212 ||
+        zone === host ||
+        zone.endsWith("." + host) ||
+        host.endsWith("." + zone)))
+  )
     throw Error("Invalid PLATFORM_HOST");
   const check =
     await database.execute(sql`select not rolsuper and not rolbypassrls
@@ -118,16 +136,37 @@ where s.session_version=a.session_version and digest=${digest(token)} and expire
       ).rows;
       if (!actor) return 401;
       let store = null;
+      let domainHost = null;
       switch (action) {
         case "overview":
           return {
             ...(await billingOverview(tx)),
+            zone,
+            domains: (
+              await tx.execute(
+                sql`select slug,host,challenge,verified_at<=now() as verified,d.is_primary from store_domains d join stores s on s.id=d.store_id order by slug,d.is_primary desc,host`,
+              )
+            ).rows,
             events: (
               await tx.execute(
-                sql`select username,action,slug,happened_at from platform_audit e join platform_admins a on a.id=e.actor left join stores s on s.id=e.store_id order by happened_at desc limit 30`,
+                sql`select username,action,slug,domain_host,happened_at from platform_audit e join platform_admins a on a.id=e.actor left join stores s on s.id=e.store_id order by happened_at desc limit 30`,
               )
             ).rows,
           };
+        case "domain":
+        case "subdomain":
+        case "verify":
+        case "primary":
+        case "unlink":
+          domainHost =
+            action === "subdomain"
+              ? slug + "." + zone
+              : typeof req.body.host === "string"
+                ? req.body.host.trim().toLowerCase()
+                : null;
+          store = await manageDomain(tx, req.body, host, zone, lookup);
+          if (typeof store === "number") return store;
+          break;
         case "plan":
         case "renew":
           store = await bill(tx, actor.id, req.body);
@@ -159,6 +198,7 @@ where s.session_version=a.session_version and digest=${digest(token)} and expire
             )
           ).rows[0]?.id;
           if (!store) return 409;
+          if (zone) await assignSubdomain(tx, store, slug, zone, host);
           await tx.execute(
             sql`select set_config('app.store_id',${store},true)`,
           );
@@ -188,7 +228,7 @@ where slug=${slug} and not is_primary returning id`)
           return 400;
       }
       await tx.execute(
-        sql`insert into platform_audit(actor,action,store_id) values(${actor.id},${action},${store})`,
+        sql`insert into platform_audit(actor,action,store_id,domain_host) values(${actor.id},${action},${store},${domainHost})`,
       );
       return 204;
     });
@@ -197,7 +237,7 @@ where slug=${slug} and not is_primary returning id`)
     return res.sendStatus(result);
   });
   const error: express.ErrorRequestHandler = (_err, _req, res, _next) => {
-    res.sendStatus(500);
+    res.sendStatus(_err instanceof DomainConflict ? 409 : 500);
   };
   app.use(error);
   return app;

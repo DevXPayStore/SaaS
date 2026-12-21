@@ -100,3 +100,10 @@ select {
 strong {
   overflow-wrap: anywhere;
 }
+#domains code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: #eef5f8;
+  padding: 6px;
+  border-radius: 5px;
+}

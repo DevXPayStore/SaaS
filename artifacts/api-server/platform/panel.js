@@ -1,5 +1,10 @@
 const el = (id) => document.getElementById(id);
 const labels = {
+  domain: "طلب ربط نطاق",
+  subdomain: "إنشاء نطاق فرعي",
+  verify: "تحقق من TXT",
+  primary: "تعيين كرئيسي",
+  unlink: "فصل النطاق",
   plan: "حفظ باقة",
   renew: "دفعة اشتراك",
   bootstrap: "تهيئة المنصة",
@@ -102,7 +107,55 @@ el("renew").onsubmit = (e) => {
     run("renew", { ...data, revision: option.dataset.revision }, e.target);
 };
 
-function render({ stores, events, plans, revenue, receipts }) {
+el("domain").onsubmit = (e) => {
+  e.preventDefault();
+  run("domain", Object.fromEntries(new FormData(e.target)), e.target);
+};
+function renderDomains(stores, domains, zone) {
+  el("zone").textContent = zone
+    ? "النطاقات التلقائية تحت " + zone
+    : "النطاقات التلقائية غير مفعّلة";
+  el("domains").replaceChildren();
+  const select = el("domain").elements.slug;
+  select.replaceChildren(new Option("اختر المتجر", ""));
+  function button(article, action, slug, host) {
+    const b = document.createElement("button");
+    b.textContent = labels[action];
+    if (action === "unlink") b.className = "warn";
+    b.onclick = () => {
+      if (action === "verify" || confirm(labels[action] + " " + host + "؟"))
+        run(action, { slug, host });
+    };
+    article.append(b);
+  }
+  for (const { slug, name } of stores) {
+    select.add(new Option(name + " • " + slug, slug));
+    const auto = slug + "." + zone;
+    if (zone && !domains.some((d) => d.host === auto))
+      button(row("domains", slug, auto), "subdomain", slug, auto);
+  }
+  for (const { slug, host, verified, challenge, is_primary } of domains) {
+    const article = row(
+      "domains",
+      slug,
+      host,
+      is_primary ? "رئيسي" : verified ? "موثّق" : "بانتظار التحقق",
+    );
+    if (!verified && challenge) {
+      for (const value of ["_shadowx." + host, challenge]) {
+        const code = document.createElement("code");
+        code.dir = "ltr";
+        code.textContent = value;
+        article.append(code);
+      }
+      button(article, "verify", slug, host);
+    }
+    if (verified && !is_primary) button(article, "primary", slug, host);
+    if (!is_primary) button(article, "unlink", slug, host);
+  }
+}
+function render({ stores, events, plans, revenue, receipts, domains, zone }) {
+  renderDomains(stores, domains, zone);
   billing(stores, plans, revenue, receipts);
   el("stores").replaceChildren();
   el("events").replaceChildren();
@@ -148,6 +201,7 @@ function render({ stores, events, plans, revenue, receipts }) {
       "events",
       labels[e.action],
       e.slug || "",
+      e.domain_host || "",
       e.username,
       new Date(e.happened_at).toLocaleString("ar"),
     );
@@ -175,11 +229,17 @@ async function run(action, data = {}, form) {
     }
     if (!response.ok)
       throw Error(
-        response.status === 409
-          ? "تحقق من تكرار المرجع أو المعرّف وحدّث الصفحة. تغيير الباقة متاح بعد نهاية المدة المدفوعة."
-          : response.status === 429
-            ? "انتظر دقيقة قبل المحاولة"
-            : "تعذر تنفيذ العملية. تحقق من البيانات.",
+        response.status === 422
+          ? "لم نجد سجل TXT المطابق. تحقق من الاسم والقيمة وانتظر انتشار السجل."
+          : ["domain", "verify", "subdomain", "primary", "unlink"].includes(
+                action,
+              )
+            ? "النطاق غير صالح أو محجوز أو الإجراء غير متاح."
+            : response.status === 409
+              ? "تحقق من تكرار المرجع أو المعرّف وحدّث الصفحة. تغيير الباقة متاح بعد نهاية المدة المدفوعة."
+              : response.status === 429
+                ? "انتظر دقيقة قبل المحاولة"
+                : "تعذر تنفيذ العملية. تحقق من البيانات.",
       );
     form?.reset();
     if (action !== "overview") return run("overview");

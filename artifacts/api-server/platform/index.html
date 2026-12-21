@@ -56,6 +56,24 @@
         </form>
       </details>
       <div id="stores"></div>
+      <h2>نطاقات المتاجر</h2>
+      <p id="zone"></p>
+      <details>
+        <summary>ربط نطاق خاص</summary>
+        <form id="domain">
+          <label>المتجر<select name="slug" required></select></label>
+          <label
+            >النطاق دون بروتوكول<input
+              dir="ltr"
+              name="host"
+              placeholder="store.example.com"
+              maxlength="244"
+              required
+          /></label>
+          <button>إنشاء سجل التحقق</button>
+        </form>
+      </details>
+      <div id="domains"></div>
       <h2>الباقات والاشتراكات</h2>
       <div id="plans"></div>
       <details id="editor">
