@@ -166,3 +166,27 @@ CREATE OR REPLACE TRIGGER revoke_membership_sessions AFTER UPDATE OF active,role
 CREATE UNIQUE INDEX IF NOT EXISTS tenant_manual_reference
   ON deposits(store_id,method,transaction_id)
   WHERE approved_via='tenant_manual';
+
+ALTER TABLE platform_admins ADD COLUMN IF NOT EXISTS session_version uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE TABLE IF NOT EXISTS platform_sessions (
+  digest text PRIMARY KEY,
+  session_version uuid NOT NULL,
+  admin_id uuid NOT NULL REFERENCES platform_admins(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+CREATE OR REPLACE FUNCTION revoke_platform_sessions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.session_version := gen_random_uuid();
+  DELETE FROM platform_sessions WHERE admin_id=OLD.id;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER platform_access_changed BEFORE UPDATE OF active,password_hash ON platform_admins
+  FOR EACH ROW EXECUTE FUNCTION revoke_platform_sessions();
+
+CREATE TABLE IF NOT EXISTS platform_audit (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor uuid NOT NULL REFERENCES platform_admins(id),
+  action text NOT NULL,
+  store_id uuid REFERENCES stores(id),
+  happened_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);

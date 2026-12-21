@@ -2,11 +2,17 @@ import { logger } from "./lib/logger";
 
 const mode = process.env.STORE_MODE;
 const app =
-  mode === "catalog" || mode === "identity" || mode === "commerce"
-    ? await (
-        await import("./tenantCatalog.js")
-      ).createTenantCatalog(undefined, mode !== "catalog", mode === "commerce")
-    : (await import("./app.js")).default;
+  mode === "platform"
+    ? await (await import("./platform.js")).createPlatform()
+    : mode === "catalog" || mode === "identity" || mode === "commerce"
+      ? await (
+          await import("./tenantCatalog.js")
+        ).createTenantCatalog(
+          undefined,
+          mode !== "catalog",
+          mode === "commerce",
+        )
+      : (await import("./app.js")).default;
 
 // Uncaught exception & rejection handlers to prevent sudden silent exits
 process.on("uncaughtException", (err) => {

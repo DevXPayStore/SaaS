@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>إدارة المنصة | ShadowXSaaS</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script defer src="/panel.js"></script>
+  <header>
+    <strong dir="ltr">ShadowXSaaS</strong><button id="exit" hidden>خروج</button>
+  </header>
+  <main>
+    <p id="notice" role="alert"></p>
+    <form id="login" hidden>
+      <h1>دخول مالك المنصة</h1>
+      <label
+        >اسم المستخدم<input name="username" autocomplete="username" required
+      /></label>
+      <label
+        >كلمة المرور<input
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+      /></label>
+      <button>دخول</button>
+    </form>
+    <section hidden id="panel">
+      <h1>إدارة المتاجر</h1>
+      <p id="counts"></p>
+      <details>
+        <summary>＋ إنشاء متجر وحساب مالك</summary>
+        <form id="create">
+          <label>اسم المتجر<input name="name" maxlength="80" required /></label>
+          <label
+            >معرّف المتجر<input
+              name="slug"
+              placeholder="my-shop"
+              pattern="[a-z0-9][a-z0-9\-]{1,39}"
+              required
+          /></label>
+          <label
+            >اسم مستخدم التاجر<input
+              name="username"
+              pattern="[A-Za-z0-9_]{3,32}"
+              required
+          /></label>
+          <label
+            >كلمة المرور<input
+              type="password"
+              name="password"
+              autocomplete="new-password"
+              minlength="12"
+              required
+          /></label>
+          <button>إنشاء المتجر</button>
+        </form>
+      </details>
+      <div id="stores"></div>
+      <h2>آخر العمليات</h2>
+      <div id="events"></div>
+    </section>
+  </main>
+</html>

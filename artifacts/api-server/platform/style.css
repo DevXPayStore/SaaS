@@ -1,0 +1,90 @@
+body {
+  background: #f2f6fa;
+  color: #132946;
+  font:
+    16px/1.7 Tahoma,
+    Arial;
+  margin: 0;
+}
+header,
+article {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+header {
+  background: #112943;
+  color: white;
+  justify-content: space-between;
+  padding: 18px 7%;
+  font-size: 21px;
+}
+main {
+  width: min(90%, 900px);
+  margin: 40px auto;
+}
+article,
+details,
+#login {
+  border: 1px solid #dde5ee;
+  background: white;
+  border-radius: 14px;
+  padding: 18px;
+  margin: 10px auto;
+}
+#login {
+  max-width: 380px;
+  padding: 32px;
+}
+label,
+input {
+  display: block;
+  margin: 10px 0;
+}
+input,
+button {
+  font: inherit;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid #ccd8e2;
+}
+input {
+  width: 100%;
+  box-sizing: border-box;
+}
+button,
+summary {
+  cursor: pointer;
+}
+summary {
+  font-weight: bold;
+  color: #006d65;
+}
+button {
+  background: #00746c;
+  color: white;
+  border: none;
+}
+article button {
+  margin-inline-start: auto;
+}
+button.warn,
+#notice {
+  color: #a23131;
+  background: #fff1ee;
+}
+#notice:empty {
+  display: none;
+}
+#notice {
+  padding: 12px;
+}
+span {
+  color: #506680;
+  overflow-wrap: anywhere;
+}
+#events article {
+  font-size: 14px;
+  justify-content: space-between;
+}
