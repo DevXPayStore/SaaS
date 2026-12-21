@@ -1,6 +1,6 @@
 {
-  "name": "XPay Store",
-  "description": "XPay Store Telegram Mini App digital goods store and management backend.",
+  "name": "ShadowXSaaS",
+  "description": "Digital storefront and management backend for ShadowXSaaS, with Telegram Mini App support.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -696,9 +696,9 @@ router.get("/app-settings", async (_req, res) => {
     return "all";
   };
 
-  const defaultAboutTitle = "من نحن - متجر ShadXMini";
+  const defaultAboutTitle = "من نحن - متجر ShadowXSaaS";
   const defaultAboutContent =
-    "متجر ShadXMini هو وجهتك الرقمية الموثوقة لشحن الألعاب، اشتراكات البرامج، البطاقات الرقمية، والخدمات المالية المباشرة. نحرص على تقديم أعلى سرعة تنفيذ وأعلى معايير الأمان وخدمة عملاء على مدار الساعة.";
+    "متجر ShadowXSaaS هو وجهتك الرقمية الموثوقة لشحن الألعاب، اشتراكات البرامج، البطاقات الرقمية، والخدمات المالية المباشرة. نحرص على تقديم أعلى سرعة تنفيذ وأعلى معايير الأمان وخدمة عملاء على مدار الساعة.";
 
   const defaultContactPhone = "+963900000000";
   const defaultContactEmail = "support@shadxmini.com";

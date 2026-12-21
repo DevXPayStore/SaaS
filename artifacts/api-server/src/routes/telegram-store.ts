@@ -189,7 +189,7 @@ async function broadcastToStoreUsers(chatId: string | number, telegramUser: any,
 
   let sent = 0;
   let failed = 0;
-  const broadcastText = `📢 إعلان من XPayStore\n\n${message.trim()}`;
+  const broadcastText = `📢 إعلان من ShadowXSaaS\n\n${message.trim()}`;
 
   for (const telegramId of uniqueTelegramIds) {
     try {
@@ -276,7 +276,7 @@ async function handleStoreWebhook(req: any, res: any) {
 
     await telegramApi("sendMessage", {
       chat_id: chatId,
-      text: "مرحباً بك في XPay Store.\nاختر الإجراء المطلوب:",
+      text: "مرحباً بك في ShadowXSaaS.\nاختر الإجراء المطلوب:",
       reply_markup: buildOpenStoreMarkup(),
     });
 
