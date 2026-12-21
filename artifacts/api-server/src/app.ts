@@ -185,6 +185,11 @@ if (process.env.NODE_ENV === "production") {
   }
 }
 
+if (process.env.DATABASE_URL) {
+  const { pool } = await import("@workspace/db");
+  const registry = await pool.query("SELECT to_regclass('store_domains') AS domains");
+  if (registry.rows[0].domains) throw new Error("Refusing single-store startup on a tenant database");
+}
 await ensureDatabaseSchema();
 if (process.env.DATABASE_URL) await installWalletLedger();
 startOrdersSyncWorker();

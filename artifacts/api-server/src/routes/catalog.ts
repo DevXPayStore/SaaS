@@ -1,5 +1,5 @@
-import { Router, type IRouter, type Response } from "express";
-import { db, categoriesTable, productGroupsTable, productsTable, newsTable, bannersTable, settingsTable, productPageConfigTable, socialLinksTable } from "@workspace/db";
+import { Router, type Request, type Response } from "express";
+import { db as legacyDb, categoriesTable, productGroupsTable, productsTable, newsTable, bannersTable, settingsTable, productPageConfigTable, socialLinksTable } from "@workspace/db";
 import { and, asc, eq, ilike, sql } from "drizzle-orm";
 import {
   ListCategoriesResponse,
@@ -11,7 +11,18 @@ import {
 } from "@workspace/api-zod";
 import { addUnitPrices } from "../lib/pricing.js";
 
-const router: IRouter = Router();
+type CatalogHandler = (req: Request, res: Response, db: typeof legacyDb) => Promise<unknown>;
+const handlers = new Map<string, CatalogHandler>();
+
+export function catalogRouter(run: (req: Request, res: Response, handler: CatalogHandler) => Promise<unknown>) {
+  const router = Router();
+  for (const [path, handler] of handlers) {
+    router.get(path, (req, res, next) => {
+      void run(req, res, handler).catch(next);
+    });
+  }
+  return router;
+}
 
 function setPublicCacheHeaders(res: Response) {
   res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
@@ -75,7 +86,7 @@ function productRow(p: typeof productsTable.$inferSelect, categoryName: string) 
   };
 }
 
-router.get("/categories", async (_req, res) => {
+handlers.set("/categories", async (_req, res, db) => {
   try {
     setPublicCacheHeaders(res);
     const cats = await db.select().from(categoriesTable).orderBy(asc(categoriesTable.order));
@@ -103,7 +114,7 @@ router.get("/categories", async (_req, res) => {
   }
 });
 
-router.get("/products", async (req, res) => {
+handlers.set("/products", async (req, res, db) => {
   try {
     setPublicCacheHeaders(res);
     const { categoryId, groupId, q } = req.query as { categoryId?: string; groupId?: string; q?: string };
@@ -131,7 +142,7 @@ router.get("/products", async (req, res) => {
   }
 });
 
-router.get("/product-groups", async (req, res) => {
+handlers.set("/product-groups", async (req, res, db) => {
   try {
     const { categoryId } = req.query as { categoryId?: string };
     const conds = [eq(productGroupsTable.active, true)];
@@ -169,7 +180,7 @@ router.get("/product-groups", async (req, res) => {
   }
 });
 
-router.get("/products/featured", async (_req, res) => {
+handlers.set("/products/featured", async (_req, res, db) => {
   try {
     const rows = await db
       .select({ p: productsTable, cname: categoriesTable.name })
@@ -184,7 +195,7 @@ router.get("/products/featured", async (_req, res) => {
   }
 });
 
-router.get("/products/:id", async (req, res) => {
+handlers.set("/products/:id", async (req, res, db) => {
   try {
     const id = Number(req.params.id);
     const rows = await db
@@ -204,7 +215,7 @@ router.get("/products/:id", async (req, res) => {
   }
 });
 
-router.get("/news", async (_req, res) => {
+handlers.set("/news", async (_req, res, db) => {
   try {
     const rows = await db.select().from(newsTable).where(eq(newsTable.active, true));
     res.json(
@@ -222,7 +233,7 @@ router.get("/news", async (_req, res) => {
   }
 });
 
-const handleGetBanners = async (_req: any, res: any) => {
+const handleGetBanners = async (_req: Request, res: Response, db: typeof legacyDb) => {
   try {
     setPublicCacheHeaders(res);
     const rows = await db.select().from(bannersTable).where(eq(bannersTable.active, true)).orderBy(asc(bannersTable.order));
@@ -252,10 +263,10 @@ const handleGetBanners = async (_req: any, res: any) => {
   }
 };
 
-router.get("/banners", handleGetBanners);
-router.get("/public/banners", handleGetBanners);
+handlers.set("/banners", handleGetBanners);
+handlers.set("/public/banners", handleGetBanners);
 
-router.get("/public/banners/featured", async (_req, res) => {
+handlers.set("/public/banners/featured", async (_req, res, db) => {
   try {
     const rows = await db
       .select()
@@ -288,7 +299,7 @@ router.get("/public/banners/featured", async (_req, res) => {
   }
 });
 
-router.get("/public/settings/show-featured-offers", async (_req, res) => {
+handlers.set("/public/settings/show-featured-offers", async (_req, res, db) => {
   try {
     const [row] = await db.select().from(settingsTable).where(eq(settingsTable.key, "show_featured_offers")).limit(1);
     const val = row?.value;
@@ -352,7 +363,7 @@ const DEFAULT_PRODUCT_CUSTOMIZATION = {
   general_text_color: ""
 };
 
-const handleGetProductPageSettings = async (_req: any, res: any) => {
+const handleGetProductPageSettings = async (_req: Request, res: Response, db: typeof legacyDb) => {
   try {
     let dbConfig: any = null;
     try {
@@ -415,12 +426,12 @@ const handleGetProductPageSettings = async (_req: any, res: any) => {
   }
 };
 
-router.get("/public/product-page-settings", handleGetProductPageSettings);
-router.get("/public/product-page-config", handleGetProductPageSettings);
-router.get("/product-page-settings", handleGetProductPageSettings);
-router.get("/product-page-config", handleGetProductPageSettings);
+handlers.set("/public/product-page-settings", handleGetProductPageSettings);
+handlers.set("/public/product-page-config", handleGetProductPageSettings);
+handlers.set("/product-page-settings", handleGetProductPageSettings);
+handlers.set("/product-page-config", handleGetProductPageSettings);
 
-router.get("/social-links", async (_req, res) => {
+handlers.set("/social-links", async (_req, res, db) => {
   try {
     const links = await db.select().from(socialLinksTable).where(eq(socialLinksTable.active, true)).orderBy(asc(socialLinksTable.order));
     res.json(links);
@@ -429,7 +440,7 @@ router.get("/social-links", async (_req, res) => {
   }
 });
 
-router.get("/public/social-links", async (_req, res) => {
+handlers.set("/public/social-links", async (_req, res, db) => {
   try {
     const links = await db.select().from(socialLinksTable).where(eq(socialLinksTable.active, true)).orderBy(asc(socialLinksTable.order));
     res.json(links);
@@ -514,7 +525,7 @@ const DEFAULT_ABOUT_US_CONFIG = {
   }
 };
 
-const handleGetPublicAboutConfig = async (_req: any, res: any) => {
+const handleGetPublicAboutConfig = async (_req: Request, res: Response, db: typeof legacyDb) => {
   try {
     const rows = await db.select().from(settingsTable);
     const map = new Map<string, any>();
@@ -550,8 +561,8 @@ const handleGetPublicAboutConfig = async (_req: any, res: any) => {
   }
 };
 
-router.get("/public/about-config", handleGetPublicAboutConfig);
-router.get("/about-config", handleGetPublicAboutConfig);
+handlers.set("/public/about-config", handleGetPublicAboutConfig);
+handlers.set("/about-config", handleGetPublicAboutConfig);
 
 const DEFAULT_DEPOSIT_PAGE_CONFIG = {
   title: "شحن الرصيد",
@@ -632,7 +643,7 @@ const DEFAULT_DEPOSIT_PAGE_CONFIG = {
   }
 };
 
-const handleGetPublicDepositConfig = async (_req: any, res: any) => {
+const handleGetPublicDepositConfig = async (_req: Request, res: Response, db: typeof legacyDb) => {
   try {
     const rows = await db.select().from(settingsTable);
     const map = new Map<string, any>();
@@ -669,7 +680,7 @@ const handleGetPublicDepositConfig = async (_req: any, res: any) => {
   }
 };
 
-router.get("/public/deposit-config", handleGetPublicDepositConfig);
-router.get("/deposit-config", handleGetPublicDepositConfig);
+handlers.set("/public/deposit-config", handleGetPublicDepositConfig);
+handlers.set("/deposit-config", handleGetPublicDepositConfig);
 
-export default router;
+export default catalogRouter((req, res, handler) => handler(req, res, legacyDb));

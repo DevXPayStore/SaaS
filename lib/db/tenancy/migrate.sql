@@ -1,0 +1,100 @@
+-- Run as schema owner in one transaction after draining the legacy service.
+-- The application never applies this migration on startup.
+SELECT pg_advisory_xact_lock(73154022);
+
+CREATE TABLE IF NOT EXISTS stores (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]*$'),
+  name text NOT NULL,
+  is_primary boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS stores_one_primary ON stores(is_primary) WHERE is_primary;
+CREATE TABLE IF NOT EXISTS store_domains (
+  host text PRIMARY KEY CHECK (host = lower(host) AND host ~ '^[a-z0-9.-]+$'),
+  store_id uuid NOT NULL REFERENCES stores(id),
+  verified_at timestamptz
+);
+INSERT INTO stores(slug,name,is_primary) VALUES ('main','ShadowXSaaS',true)
+  ON CONFLICT (slug) DO NOTHING;
+
+DO $migration$
+DECLARE
+  main uuid;
+  tab text;
+  edge record;
+  tables text[] := ARRAY[
+    'users','admins','settings','payment_methods','coupons','order_messages',
+    'categories','products','product_groups','providers','orders','deposits',
+    'wallet_entries','user_favorites','shamcash_used_transaction_refs','verify_rate_limits',
+    'auto_codes','banners','news','social_links','product_changes_log','product_page_config',
+    'vip_memberships','notifications','activity_log','api_keys','identity_verifications',
+    'tickets','ticket_messages','contact_messages'
+  ];
+BEGIN
+  SELECT id INTO STRICT main FROM stores WHERE is_primary AND slug='main';
+  PERFORM set_config('app.store_id',main::text,true);
+  FOREACH tab IN ARRAY tables LOOP
+    IF EXISTS (SELECT FROM pg_policy WHERE polrelid=tab::regclass AND polname<>'store_isolation') THEN
+      RAISE EXCEPTION 'Review existing policies on % before migration',tab;
+    END IF;
+    -- A partial/manual conversion is not a safe basis for automatic attribution.
+    IF EXISTS (SELECT FROM pg_attribute WHERE attrelid=tab::regclass AND attname='store_id' AND NOT attisdropped) THEN
+      IF NOT EXISTS (SELECT FROM pg_policy WHERE polrelid=tab::regclass AND polname='store_isolation') THEN
+        RAISE EXCEPTION 'Unexpected store column on %',tab;
+      END IF;
+      EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY',tab);
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER TABLE %I ADD COLUMN store_id uuid REFERENCES stores(id)',tab);
+    EXECUTE format('UPDATE %I SET store_id=$1',tab) USING main;
+    EXECUTE format($ddl$ALTER TABLE %I ALTER COLUMN store_id SET NOT NULL,
+      ALTER COLUMN store_id SET DEFAULT NULLIF(current_setting('app.store_id',true),'')::uuid$ddl$,tab);
+    IF tab='settings' THEN
+      ALTER TABLE settings DROP CONSTRAINT settings_pkey, ADD PRIMARY KEY(store_id,key);
+    ELSE
+      EXECUTE format('ALTER TABLE %I ADD UNIQUE(store_id,id)',tab);
+    END IF;
+    EXECUTE format($policy$CREATE POLICY store_isolation ON %I
+      USING (store_id=NULLIF(current_setting('app.store_id',true),'')::uuid)
+      WITH CHECK (store_id=NULLIF(current_setting('app.store_id',true),'')::uuid)$policy$,tab);
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY',tab);
+  END LOOP;
+
+  -- Scope business identifiers but preserve global payment references, order numbers and API keys.
+  FOR edge IN SELECT * FROM (VALUES
+    ('users','email'),('users','telegram_id'),('users','display_id'),
+    ('admins','username'),('coupons','code'),('payment_methods','code'),('order_messages','event')
+  ) e(child,col) LOOP
+    FOR tab IN SELECT conname FROM pg_constraint c JOIN pg_attribute a
+      ON a.attrelid=c.conrelid AND c.conkey=ARRAY[a.attnum]
+      WHERE c.conrelid=edge.child::regclass AND c.contype='u' AND a.attname=edge.col
+    LOOP
+      EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I',edge.child,tab);
+    END LOOP;
+    EXECUTE format('CREATE UNIQUE INDEX IF NOT EXISTS %I ON %I(store_id,%I)',
+      edge.child || '_store_' || edge.col,edge.child,edge.col);
+  END LOOP;
+  ALTER TABLE wallet_entries DROP CONSTRAINT IF EXISTS wallet_event;
+  CREATE UNIQUE INDEX IF NOT EXISTS wallet_store_event ON wallet_entries(store_id,kind,source_id,currency);
+
+  FOR edge IN SELECT * FROM (VALUES
+    ('users','referred_by','users'),('identity_verifications','reviewed_by','admins'),
+    ('orders','user_id','users'),('orders','product_id','products'),
+    ('products','category_id','categories'),('products','group_id','product_groups'),
+    ('products','provider_id','providers'),('product_groups','category_id','categories'),
+    ('deposits','user_id','users'),('wallet_entries','user_id','users'),
+    ('user_favorites','user_id','users'),('user_favorites','product_id','products'),
+    ('auto_codes','product_id','products'),('identity_verifications','user_id','users'),
+    ('product_changes_log','product_id','products'),('product_changes_log','admin_id','admins'),
+    ('shamcash_used_transaction_refs','user_id','users'),('shamcash_used_transaction_refs','deposit_id','deposits'),
+    ('verify_rate_limits','user_id','users'),('verify_rate_limits','deposit_id','deposits'),
+    ('tickets','user_id','users'),('ticket_messages','ticket_id','tickets'),
+    ('notifications','target_user_id','users'),('contact_messages','user_id','users')
+  ) e(child,col,parent_table) LOOP
+    IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid=edge.child::regclass AND conname='same_store_'||edge.col) THEN
+      EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY(store_id,%I) REFERENCES %I(store_id,id)',
+        edge.child,'same_store_'||edge.col,edge.col,edge.parent_table);
+    END IF;
+  END LOOP;
+END $migration$;
