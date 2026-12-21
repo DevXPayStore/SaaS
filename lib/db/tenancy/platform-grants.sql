@@ -6,3 +6,6 @@ GRANT INSERT(username,password,full_name,role,active), SELECT(id) ON admins TO p
 GRANT INSERT(admin_id,role,active) ON store_memberships TO platform_web;
 GRANT SELECT(store_id), DELETE ON store_sessions TO platform_web;
 GRANT USAGE ON SEQUENCE admins_id_seq TO platform_web;
+GRANT SELECT, INSERT, UPDATE ON rental_plans TO platform_web;
+GRANT SELECT, INSERT ON rental_receipts TO platform_web;
+GRANT INSERT(access_until), UPDATE(plan_code,paid_until,access_until) ON stores TO platform_web;

@@ -21,6 +21,9 @@ export async function createTenantCatalog(
         )))
       AND count(*) = ${commerce ? 19 : identity ? 12 : 8}
       AND NOT has_table_privilege('platform_admins', 'SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_any_column_privilege('rental_receipts','SELECT,INSERT,UPDATE')
+      AND NOT has_table_privilege('rental_receipts','DELETE,TRUNCATE')
+      AND NOT has_any_column_privilege('stores','UPDATE')
       AND NOT has_table_privilege('store_memberships', 'INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege('admins', 'INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege('users', 'UPDATE,DELETE')

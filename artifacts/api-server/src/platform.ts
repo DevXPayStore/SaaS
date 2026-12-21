@@ -1,3 +1,4 @@
+import { bill, billingOverview } from "./lib/rentals.js";
 import express from "express";
 import cookieParser from "cookie-parser";
 import bcrypt from "bcryptjs";
@@ -29,6 +30,9 @@ and not has_any_column_privilege('users','SELECT,UPDATE')
 and not has_any_column_privilege('providers','SELECT')
 and not has_column_privilege('admins','password','SELECT')
 and not has_table_privilege('platform_audit','UPDATE,DELETE,TRUNCATE')
+and not has_any_column_privilege('rental_receipts','UPDATE')
+and not has_table_privilege('rental_receipts','DELETE,TRUNCATE')
+and has_table_privilege('rental_receipts','INSERT')
 and not has_table_privilege('platform_admins','INSERT,UPDATE,DELETE')
 and has_table_privilege('platform_sessions','INSERT')
 and not exists(select from store_domains where host=${host}) as safe
@@ -117,17 +121,18 @@ where s.session_version=a.session_version and digest=${digest(token)} and expire
       switch (action) {
         case "overview":
           return {
-            stores: (
-              await tx.execute(
-                sql`select slug,name,status,is_primary from stores order by is_primary desc,slug`,
-              )
-            ).rows,
+            ...(await billingOverview(tx)),
             events: (
               await tx.execute(
                 sql`select username,action,slug,happened_at from platform_audit e join platform_admins a on a.id=e.actor left join stores s on s.id=e.store_id order by happened_at desc limit 30`,
               )
             ).rows,
           };
+        case "plan":
+        case "renew":
+          store = await bill(tx, actor.id, req.body);
+          if (typeof store === "number") return store;
+          break;
         case "logout":
           await tx.execute(
             sql`delete from platform_sessions where digest=${digest(token)}`,
@@ -150,7 +155,7 @@ where s.session_version=a.session_version and digest=${digest(token)} and expire
           const hash = await bcrypt.hash(password, 12);
           store = (
             await tx.execute(
-              sql`insert into stores(slug,name) values(${slug},${name.trim()}) on conflict do nothing returning id`,
+              sql`insert into stores(slug,name,access_until) values(${slug},${name.trim()},now()) on conflict do nothing returning id`,
             )
           ).rows[0]?.id;
           if (!store) return 409;

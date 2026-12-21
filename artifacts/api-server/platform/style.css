@@ -88,3 +88,15 @@ span {
   font-size: 14px;
   justify-content: space-between;
 }
+select {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  background: white;
+  border: 1px solid #ccd8e2;
+  border-radius: 9px;
+}
+strong {
+  overflow-wrap: anywhere;
+}

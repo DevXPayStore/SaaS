@@ -56,6 +56,63 @@
         </form>
       </details>
       <div id="stores"></div>
+      <h2>الباقات والاشتراكات</h2>
+      <div id="plans"></div>
+      <details id="editor">
+        <summary>إضافة باقة أو تعديلها</summary>
+        <form id="plan">
+          <label
+            >رمز الباقة<input name="code" pattern="[a-z0-9\-]{2,32}" required
+          /></label>
+          <label
+            >اسم الباقة<input name="title" maxlength="60" required
+          /></label>
+          <label
+            >السعر بالدولار<input
+              name="price"
+              type="number"
+              step=".01"
+              min=".01"
+              required
+          /></label>
+          <label
+            >المدة بالأيام<input
+              name="days"
+              type="number"
+              min="1"
+              max="3660"
+              required
+          /></label>
+          <label
+            >أيام السماح<input
+              name="grace"
+              type="number"
+              min="0"
+              max="90"
+              value="0"
+              required
+          /></label>
+          <label>المميزات<input name="features" maxlength="600" /></label>
+          <button>حفظ الباقة</button>
+          <button type="reset">إلغاء التعديل</button>
+        </form>
+      </details>
+      <details>
+        <summary>تسجيل دفعة اشتراك أو تجديد</summary>
+        <form id="renew">
+          <label>المتجر<select name="slug" required></select></label>
+          <label>الباقة<select name="code" required></select></label>
+          <label
+            >مرجع التحصيل الفريد<input
+              name="reference"
+              pattern="[A-Za-z0-9._\-]{4,100}"
+              required
+          /></label>
+          <button>تأكيد استلام المبلغ</button>
+        </form>
+      </details>
+      <h2 id="revenue"></h2>
+      <div id="receipts"></div>
       <h2>آخر العمليات</h2>
       <div id="events"></div>
     </section>

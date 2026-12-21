@@ -30,7 +30,7 @@ export async function syncStoreOrder(
       SELECT o.provider_order_id AS remote, v.api_key AS token
       FROM orders o JOIN products p ON o.product_id=p.id
       JOIN providers v ON p.provider_id=v.id JOIN stores s ON s.id=o.store_id
-      WHERE s.id=${job.storeId} AND s.status='active' AND o.id=${job.orderId} AND o.status='wait'
+      WHERE s.id=${job.storeId} AND s.status='active' AND (s.is_primary OR s.access_until IS NULL OR s.access_until>now()) AND o.id=${job.orderId} AND o.status='wait'
         AND v.id=${job.providerId} AND v.active AND v.api_url=${job.origin}
         AND v.provider_type IN ('mersal','gold','alkasr')
         AND o.provider_order_id IS NOT NULL AND v.api_key IS NOT NULL

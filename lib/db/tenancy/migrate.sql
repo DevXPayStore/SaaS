@@ -190,3 +190,30 @@ CREATE TABLE IF NOT EXISTS platform_audit (
   store_id uuid REFERENCES stores(id),
   happened_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+
+CREATE TABLE IF NOT EXISTS rental_plans (
+  code text PRIMARY KEY,
+  title text NOT NULL,
+  price numeric(12,2) NOT NULL CHECK(price>0),
+  days integer NOT NULL CHECK(days BETWEEN 1 AND 3660),
+  grace integer NOT NULL CHECK(grace BETWEEN 0 AND 90),
+  features text NOT NULL,
+  revision integer NOT NULL DEFAULT 1
+);
+-- NULL preserves pre-billing stores until first enrollment.
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS plan_code text REFERENCES rental_plans(code),
+  ADD COLUMN IF NOT EXISTS paid_until timestamptz,
+  ADD COLUMN IF NOT EXISTS access_until timestamptz;
+
+CREATE TABLE IF NOT EXISTS rental_receipts (
+  reference text PRIMARY KEY,
+  store_id uuid NOT NULL REFERENCES stores(id),
+  actor uuid NOT NULL REFERENCES platform_admins(id),
+  plan_code text NOT NULL REFERENCES rental_plans(code),
+  terms jsonb NOT NULL,
+  amount numeric(12,2) NOT NULL CHECK(amount>0),
+  received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  starts_at timestamptz NOT NULL,
+  ends_at timestamptz NOT NULL CHECK(ends_at>starts_at)
+);
+CREATE INDEX IF NOT EXISTS rental_recent ON rental_receipts(received_at DESC);
