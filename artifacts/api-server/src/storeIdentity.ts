@@ -223,6 +223,19 @@ export function storeIdentity(database: typeof db, enableCommerce = false) {
           );
           const matches = await bcrypt.compare(pass, account?.hash || dummy);
           if (!account || !matches) return denied;
+          if (kind === "admin") {
+            // Serialize session creation with platform password and membership changes.
+            await tx.execute(
+              sql`select pg_advisory_xact_lock_shared(73154024,${Number(account.profile.id)})`,
+            );
+            const current = await employee(tx, Number(account.profile.id));
+            if (
+              !current ||
+              current.hash !== account.hash ||
+              current.profile.username !== account.profile.username
+            )
+              return denied;
+          }
           const sid = randomUUID();
           await tx.execute(
             sql`DELETE FROM store_sessions WHERE expires_at <= now()`,

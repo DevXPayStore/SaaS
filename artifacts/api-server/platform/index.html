@@ -56,6 +56,32 @@
         </form>
       </details>
       <div id="stores"></div>
+      <h2>التجار والموظفون</h2>
+      <label>اختر المتجر لإدارة حساباته<select id="teamStore"></select></label>
+      <p id="teamInfo"></p>
+      <div id="team"></div>
+      <template id="accountForm">
+        <form>
+          <label
+            >الاسم الكامل<input name="fullName" required maxlength="80"
+          /></label>
+          <label
+            >اسم المستخدم<input
+              name="username"
+              pattern="[A-Za-z0-9_]{3,32}"
+              required
+          /></label>
+          <label
+            >كلمة مرور جديدة<input
+              type="password"
+              name="password"
+              autocomplete="new-password"
+              minlength="12"
+              required
+          /></label>
+          <button>حفظ</button>
+        </form>
+      </template>
       <h2>نطاقات المتاجر</h2>
       <p id="zone"></p>
       <details>

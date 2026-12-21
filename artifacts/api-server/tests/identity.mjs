@@ -3,12 +3,13 @@ import { request } from "node:http";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 
-export function client(port, root = false) {
+export function client(port, root = false, localAddress = undefined) {
   const call = (slug, path, body, headers = {}) =>
     new Promise((resolve, reject) => {
       const req = request(
         {
           host: "127.0.0.1",
+          localAddress,
           port,
           path: (root ? "/" : "/api/") + path,
           method: body ? "POST" : "GET",

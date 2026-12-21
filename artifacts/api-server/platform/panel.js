@@ -1,5 +1,12 @@
 const el = (id) => document.getElementById(id);
 const labels = {
+  staff: "إضافة موظف",
+  profile: "تعديل بيانات الحساب",
+  resetPassword: "إعادة تعيين كلمة المرور",
+  enable: "تفعيل العضوية",
+  disable: "تعطيل العضوية",
+  permissions: "تعديل الصلاحيات",
+  revoke: "إنهاء الجلسات",
   domain: "طلب ربط نطاق",
   subdomain: "إنشاء نطاق فرعي",
   verify: "تحقق من TXT",
@@ -154,7 +161,119 @@ function renderDomains(stores, domains, zone) {
     if (!is_primary) button(article, "unlink", slug, host);
   }
 }
+const teamStore = el("teamStore");
+teamStore.onchange = () => {
+  el("team").replaceChildren();
+  el("teamInfo").textContent = teamStore.selectedOptions[0]?.dataset.info || "";
+  if (teamStore.value) run("team", { slug: teamStore.value });
+};
+function renderTeam({ slug, members, sections }) {
+  if (teamStore.value !== slug || el("panel").hidden) return;
+  const team = el("team");
+  team.replaceChildren();
+  const primary = teamStore.selectedOptions[0].dataset.primary === "true";
+  function editor(parent, action, member) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = labels[action];
+    const form = el("accountForm").content.firstElementChild.cloneNode(true);
+    for (const input of form.querySelectorAll("input")) {
+      const keep =
+        action === "staff" ||
+        (action === "profile" && input.name !== "password") ||
+        (action === "resetPassword" && input.name === "password");
+      if (!keep) input.parentElement.remove();
+    }
+    if (action === "profile") {
+      form.elements.fullName.value = member.full_name;
+      form.elements.username.value = member.username;
+    }
+    if (action === "permissions") {
+      for (const section of sections) {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.name = "section";
+        input.value = section;
+        input.checked = member.permissions[section] === true;
+        label.append(input, section);
+        form.insertBefore(label, form.lastElementChild);
+      }
+    }
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (
+        member &&
+        !confirm(
+          labels[action] + " للحساب " + member.username + " وإنهاء جلساته؟",
+        )
+      )
+        return;
+      const data = new FormData(form);
+      const fields =
+        action === "permissions"
+          ? { permissions: data.getAll("section") }
+          : Object.fromEntries(data);
+      run(action, { slug, adminId: member?.id, ...fields }, form);
+    };
+    details.append(summary, form);
+    parent.append(details);
+  }
+  if (!primary) editor(team, "staff");
+  if (!members.length) row("team", "لا توجد عضويات لهذا المتجر");
+  for (const member of members) {
+    const owner = member.role === "owner";
+    const card = row(
+      "team",
+      member.full_name,
+      member.username,
+      "#" + member.id,
+      owner ? "مالك" : "موظف",
+      !member.enabled
+        ? "الحساب الأساسي معطّل"
+        : member.active
+          ? "نشط"
+          : "العضوية معطّلة",
+      "الجلسات النشطة " + member.sessions,
+    );
+    const locked = owner && primary;
+    for (const action of locked
+      ? ["revoke"]
+      : ["revoke", member.active ? "disable" : "enable"]) {
+      const b = document.createElement("button");
+      b.textContent = labels[action];
+      if (action === "disable") b.className = "warn";
+      b.onclick = () => {
+        if (confirm(labels[action] + " للحساب " + member.username + "؟"))
+          run(action, { slug, adminId: member.id });
+      };
+      card.append(b);
+    }
+    if (locked) continue;
+    editor(card, "profile", member);
+    editor(card, "resetPassword", member);
+    if (!owner) editor(card, "permissions", member);
+  }
+}
+
 function render({ stores, events, plans, revenue, receipts, domains, zone }) {
+  const previous = teamStore.value;
+  teamStore.replaceChildren(new Option("اختر المتجر", ""));
+  for (const s of stores) {
+    const option = new Option(s.name + " • " + s.slug, s.slug);
+    option.dataset.primary = s.is_primary;
+    option.dataset.info = [
+      s.status === "active" ? "مفعّل" : "معلّق",
+      states[s.billing],
+      s.plan_code,
+      s.paid_until && new Date(s.paid_until).toLocaleString("ar"),
+    ]
+      .filter(Boolean)
+      .join(" • ");
+    teamStore.add(option);
+  }
+  teamStore.value = previous;
+  teamStore.onchange();
   renderDomains(stores, domains, zone);
   billing(stores, plans, revenue, receipts);
   el("stores").replaceChildren();
@@ -201,7 +320,7 @@ function render({ stores, events, plans, revenue, receipts, domains, zone }) {
       "events",
       labels[e.action],
       e.slug || "",
-      e.domain_host || "",
+      e.domain_host || (e.target_admin_id ? "#" + e.target_admin_id : ""),
       e.username,
       new Date(e.happened_at).toLocaleString("ar"),
     );
@@ -220,6 +339,8 @@ async function run(action, data = {}, form) {
     if (response.status === 401 || (response.ok && action === "logout")) {
       el("panel").hidden = el("exit").hidden = true;
       el("login").hidden = false;
+      teamStore.replaceChildren();
+      el("team").replaceChildren();
       el("create").reset();
       el("plan").reset();
       el("renew").reset();
@@ -229,18 +350,30 @@ async function run(action, data = {}, form) {
     }
     if (!response.ok)
       throw Error(
-        response.status === 422
-          ? "لم نجد سجل TXT المطابق. تحقق من الاسم والقيمة وانتظر انتشار السجل."
-          : ["domain", "verify", "subdomain", "primary", "unlink"].includes(
-                action,
-              )
-            ? "النطاق غير صالح أو محجوز أو الإجراء غير متاح."
-            : response.status === 409
-              ? "تحقق من تكرار المرجع أو المعرّف وحدّث الصفحة. تغيير الباقة متاح بعد نهاية المدة المدفوعة."
-              : response.status === 429
-                ? "انتظر دقيقة قبل المحاولة"
-                : "تعذر تنفيذ العملية. تحقق من البيانات.",
+        [
+          "staff",
+          "profile",
+          "resetPassword",
+          "permissions",
+          "enable",
+          "disable",
+          "revoke",
+          "team",
+        ].includes(action)
+          ? "تعذر تنفيذ إجراء الحساب. تحقق من اسم المستخدم والبيانات وصلاحيات الحساب."
+          : response.status === 422
+            ? "لم نجد سجل TXT المطابق. تحقق من الاسم والقيمة وانتظر انتشار السجل."
+            : ["domain", "verify", "subdomain", "primary", "unlink"].includes(
+                  action,
+                )
+              ? "النطاق غير صالح أو محجوز أو الإجراء غير متاح."
+              : response.status === 409
+                ? "تحقق من تكرار المرجع أو المعرّف وحدّث الصفحة. تغيير الباقة متاح بعد نهاية المدة المدفوعة."
+                : response.status === 429
+                  ? "انتظر دقيقة قبل المحاولة"
+                  : "تعذر تنفيذ العملية. تحقق من البيانات.",
       );
+    if (action === "team") return renderTeam(await response.json());
     form?.reset();
     if (action !== "overview") return run("overview");
     render(await response.json());

@@ -10,3 +10,6 @@ GRANT SELECT, INSERT, UPDATE ON rental_plans TO platform_web;
 GRANT SELECT, INSERT ON rental_receipts TO platform_web;
 GRANT INSERT(access_until), UPDATE(plan_code,paid_until,access_until) ON stores TO platform_web;
 GRANT INSERT(host,store_id,challenge,verified_at,is_primary), UPDATE(challenge,verified_at,is_primary), DELETE ON store_domains TO platform_web;
+GRANT SELECT(username,full_name,active), UPDATE(username,full_name,password) ON admins TO platform_web;
+GRANT SELECT(admin_id,role,permissions,active), UPDATE(active,permissions) ON store_memberships TO platform_web;
+GRANT SELECT(admin_id,expires_at) ON store_sessions TO platform_web;

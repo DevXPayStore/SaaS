@@ -107,3 +107,17 @@ strong {
   padding: 6px;
   border-radius: 5px;
 }
+#team details {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 10px 14px;
+}
+#team input[type="checkbox"] {
+  display: inline;
+  width: auto;
+  margin-inline-end: 10px;
+  accent-color: #00746c;
+}
+#team article {
+  gap: 10px;
+}

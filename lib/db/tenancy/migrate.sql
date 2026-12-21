@@ -223,3 +223,4 @@ ALTER TABLE store_domains
   ADD COLUMN IF NOT EXISTS is_primary boolean NOT NULL DEFAULT false CHECK (NOT is_primary OR verified_at IS NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_primary_domain ON store_domains(store_id) WHERE is_primary;
 ALTER TABLE platform_audit ADD COLUMN IF NOT EXISTS domain_host text;
+ALTER TABLE platform_audit ADD COLUMN IF NOT EXISTS target_admin_id integer;

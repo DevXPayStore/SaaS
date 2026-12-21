@@ -1,3 +1,4 @@
+import { merchantAction } from "./lib/merchants.js";
 import {
   manageDomain,
   assignSubdomain,
@@ -47,6 +48,9 @@ export async function createPlatform(
 and not has_any_column_privilege('users','SELECT,UPDATE')
 and not has_any_column_privilege('providers','SELECT')
 and not has_column_privilege('admins','password','SELECT')
+and not has_column_privilege('admins','two_factor_secret','SELECT')
+and not has_column_privilege('store_memberships','role','UPDATE')
+and (select count(*)=3 from pg_class where oid in ('admins'::regclass,'store_memberships'::regclass,'store_sessions'::regclass) and relrowsecurity and relforcerowsecurity)
 and not has_table_privilege('platform_audit','UPDATE,DELETE,TRUNCATE')
 and not has_any_column_privilege('rental_receipts','UPDATE')
 and not has_table_privilege('rental_receipts','DELETE,TRUNCATE')
@@ -138,6 +142,15 @@ where s.session_version=a.session_version and digest=${digest(token)} and expire
       let store = null;
       let domainHost = null;
       switch (action) {
+        case "team":
+        case "staff":
+        case "profile":
+        case "enable":
+        case "disable":
+        case "resetPassword":
+        case "permissions":
+        case "revoke":
+          return merchantAction(tx, actor.id, req.body);
         case "overview":
           return {
             ...(await billingOverview(tx)),
@@ -149,7 +162,7 @@ where s.session_version=a.session_version and digest=${digest(token)} and expire
             ).rows,
             events: (
               await tx.execute(
-                sql`select username,action,slug,domain_host,happened_at from platform_audit e join platform_admins a on a.id=e.actor left join stores s on s.id=e.store_id order by happened_at desc limit 30`,
+                sql`select username,action,slug,target_admin_id,domain_host,happened_at from platform_audit e join platform_admins a on a.id=e.actor left join stores s on s.id=e.store_id order by happened_at desc limit 30`,
               )
             ).rows,
           };

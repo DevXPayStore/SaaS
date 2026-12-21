@@ -26,6 +26,8 @@ export async function createTenantCatalog(
       AND NOT has_any_column_privilege('stores','UPDATE')
       AND NOT has_table_privilege('store_memberships', 'INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege('admins', 'INSERT,UPDATE,DELETE')
+      AND NOT has_any_column_privilege('admins','INSERT,UPDATE')
+      AND NOT has_any_column_privilege('store_memberships','INSERT,UPDATE')
       AND NOT has_table_privilege('users', 'UPDATE,DELETE')
       AND NOT has_column_privilege('users','balance_usd','INSERT')
       AND has_column_privilege('users','balance_usd','UPDATE') = ${commerce}
