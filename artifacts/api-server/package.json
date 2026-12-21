@@ -9,6 +9,7 @@
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:store": "node --import tsx --test tests/store.test.mjs",
+    "test:wallet": "node --import tsx --test tests/wallet.test.mjs",
     "test:pricing": "tsc src/lib/pricing.ts src/lib/pricing.test.ts --module NodeNext --moduleResolution NodeNext --target ES2022 --types node --skipLibCheck --outDir ../../.tmp/pricing-tests && node --test ../../.tmp/pricing-tests/pricing.test.js"
   },
   "dependencies": {

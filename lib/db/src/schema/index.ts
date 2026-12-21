@@ -405,3 +405,17 @@ export const identityVerificationsTable = pgTable("identity_verifications", {
 });
 
 
+
+export const walletEntriesTable = pgTable("wallet_entries", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  currency: text("currency").notNull(),
+  amount: numeric("amount", { precision: 25, scale: 12 }).notNull(),
+  balanceAfter: numeric("balance_after", { precision: 25, scale: 12 }).notNull(),
+  kind: text("kind").notNull(),
+  sourceId: text("source_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [
+  unique("wallet_event").on(t.kind, t.sourceId, t.currency),
+  index("wallet_user_history").on(t.userId, t.currency, t.id),
+]);

@@ -1,3 +1,4 @@
+import { creditDeposit } from "../lib/wallet.js";
 import { Router, type IRouter } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { db, depositsTable, paymentMethodsTable, settingsTable, shamcashUsedTransactionRefsTable, usersTable, verifyRateLimitsTable } from "@workspace/db";
@@ -238,7 +239,7 @@ function validateDepositAmountAndCurrency(
   return { valid: true };
 }
 
-async function approveShamCashDepositAtomic(params: {
+export async function approveShamCashDepositAtomic(params: {
   depositId: number;
   transactionRef?: string | null;
   invoiceId?: string;
@@ -263,13 +264,9 @@ async function approveShamCashDepositAtomic(params: {
   } | null = null;
 
   try {
-    const txResult = await db.transaction(async (tx: any) => {
-      // 1. SELECT ... FOR UPDATE على deposits
-      let query = tx.select().from(depositsTable).where(eq(depositsTable.id, params.depositId));
-      if (typeof query.for === "function") {
-        query = query.for("update");
-      }
-      const [dep] = await query.limit(1);
+    const txResult = await db.transaction(async tx => {
+      const [dep] = await tx.select().from(depositsTable)
+        .where(eq(depositsTable.id, params.depositId)).for("update");
 
       if (!dep) {
         throw new Error("DEPOSIT_NOT_FOUND");
@@ -281,7 +278,7 @@ async function approveShamCashDepositAtomic(params: {
       }
 
       // 3. if status NOT IN ('pending', 'pending_review') → throw new Error("DEPOSIT_NOT_PENDING")
-      if (dep.status !== "pending" && (dep.status as any) !== "pending_review") {
+      if (dep.status !== "pending" && dep.status !== "pending_review") {
         throw new Error("DEPOSIT_NOT_PENDING");
       }
 
@@ -311,7 +308,7 @@ async function approveShamCashDepositAtomic(params: {
             currency: dep.currency,
           });
         } catch (e: any) {
-          if (e?.code === "23505" || String(e?.message).includes("duplicate key") || String(e?.message).includes("unique constraint")) {
+          if (e?.cause?.code === "23505" || e?.code === "23505" || String(e?.message).includes("duplicate key") || String(e?.message).includes("unique constraint")) {
             throw new Error("REF_ALREADY_USED");
           }
           throw e;
@@ -325,14 +322,14 @@ async function approveShamCashDepositAtomic(params: {
           status: "approved",
           ...(normalizedRef ? { transactionRef: normalizedRef } : {}),
           approvedVia: params.approvedVia || "verify",
-          updatedAt: new Date(),
+          approvedAt: new Date(),
         })
         .where(
           and(
             eq(depositsTable.id, dep.id),
             or(
               eq(depositsTable.status, "pending"),
-              eq(depositsTable.status, "pending_review" as any)
+              eq(depositsTable.status, "pending_review")
             )
           )
         )
@@ -342,18 +339,7 @@ async function approveShamCashDepositAtomic(params: {
         throw new Error("DEPOSIT_NOT_PENDING");
       }
 
-      // 6. زيادة الرصيد — دائماً بالدولار (balance_usd) حتى للإيداعات بالليرة
-      const amountUsd = Number(dep.amountUsd);
-      if (!amountUsd || amountUsd <= 0) {
-        throw new Error("INVALID_AMOUNT");
-      }
-
-      await tx
-        .update(usersTable)
-        .set({
-          balanceUsd: sql`${usersTable.balanceUsd} + ${amountUsd}`,
-        })
-        .where(eq(usersTable.id, dep.userId));
+      await creditDeposit(tx, dep);
 
       notifyData = {
         userId: dep.userId,
@@ -1118,59 +1104,26 @@ async function verifyShamCashPayment(args: {
   };
 }
 
-async function applyDepositStatusChangeAuto(id: number, status: "approved" | "rejected") {
+async function applyDepositStatusChangeAuto(id: number, status: "rejected") {
   await ensureDepositsTelegramMessageColumn();
-  const [dep] = await db.select().from(depositsTable).where(eq(depositsTable.id, id)).limit(1);
-  if (!dep) return { error: "not_found" as const };
-
-  if (status === "approved" && dep.status !== "approved") {
-    const amountUsd = Number(dep.amountUsd);
-    if (amountUsd && amountUsd > 0) {
-      await db
-        .update(usersTable)
-        .set({
-          balanceUsd: sql`${usersTable.balanceUsd} + ${amountUsd}`,
-        })
-        .where(eq(usersTable.id, dep.userId));
-    }
-  }
-
-  const [updated] = await db
-    .update(depositsTable)
-    .set({ status })
-    .where(eq(depositsTable.id, id))
+  const [updated] = await db.update(depositsTable).set({ status })
+    .where(and(eq(depositsTable.id, id), inArray(depositsTable.status, ["pending", "pending_review"])))
     .returning();
-
+  if (!updated) return { error: "already_processed" as const };
+  const dep = updated;
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, dep.userId)).limit(1);
   if (user) {
     try {
-      if (status === "approved") {
-        await notifyUserDepositApproved({
-          telegramId: user.telegramId,
-          addedUsd: Number(dep.amountUsd),
-          currentUsd: Number(user.balanceUsd),
-          operationNumber: String(dep.id),
-          messageId: dep.telegramMessageId,
-        });
-        await notifyInternalDepositConfirmed({
-          userId: user.id,
-          id: dep.id,
-          amountUsd: dep.amountUsd,
-          amountSyp: dep.amountSyp ?? undefined,
-          currency: dep.currency,
-        });
-      } else {
-        await notifyUserDepositRejected({
-          telegramId: user.telegramId,
-          operationNumber: String(dep.id),
-        });
-        await notifyInternalDepositRejected({
-          userId: user.id,
-          id: dep.id,
-          amountUsd: dep.amountUsd,
-          currency: dep.currency,
-        });
-      }
+      await notifyUserDepositRejected({
+        telegramId: user.telegramId,
+        operationNumber: String(dep.id),
+      });
+      await notifyInternalDepositRejected({
+        userId: user.id,
+        id: dep.id,
+        amountUsd: dep.amountUsd,
+        currency: dep.currency,
+      });
     } catch (error) {
       console.error("Auto deposit notify failed:", error);
     }

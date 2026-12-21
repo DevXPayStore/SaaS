@@ -1,3 +1,4 @@
+import { settleOrder, purchaseOrder } from "../lib/wallet.js";
 import { Router, type IRouter } from "express";
 import { randomUUID } from "crypto";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
@@ -179,38 +180,6 @@ async function checkProviderOrderImmediately(args: {
   }
 }
 
-async function refundRejectedOrderIfNeeded(args: {
-  orderId: number;
-  userId: number;
-  totalUsd: string | number;
-  meta: any;
-}): Promise<any> {
-  if (args.meta?.refund?.refundedAt) return args.meta;
-
-  await db
-    .update(usersTable)
-    .set({
-      balanceUsd: sql`${usersTable.balanceUsd} + ${String(args.totalUsd)}`,
-      totalSpent: sql`GREATEST(0, ${usersTable.totalSpent} - ${String(args.totalUsd)})`,
-    })
-    .where(eq(usersTable.id, args.userId));
-
-  updateUserVipLevel(args.userId).catch((err) => console.warn("[Auto VIP Update Warning]:", err));
-
-  const nextMeta = {
-    ...args.meta,
-    refund: {
-      refunded: true,
-      refundedAt: new Date().toISOString(),
-      amountUsd: String(args.totalUsd),
-    },
-  };
-
-  await db.update(ordersTable).set({ meta: nextMeta }).where(eq(ordersTable.id, args.orderId));
-
-  return nextMeta;
-}
-
 async function syncPendingProviderOrdersForUser(userId: number): Promise<void> {
   const pendingRows = await db
     .select({
@@ -264,7 +233,7 @@ async function syncPendingProviderOrdersForUser(userId: number): Promise<void> {
             lastCheckedAt: nowIso,
           },
         };
-        await db.update(ordersTable).set({ meta: nextMeta }).where(eq(ordersTable.id, order.id));
+        await db.update(ordersTable).set({ meta: nextMeta }).where(and(eq(ordersTable.id, order.id), eq(ordersTable.status, "wait")));
         continue;
       }
 
@@ -283,23 +252,8 @@ async function syncPendingProviderOrdersForUser(userId: number): Promise<void> {
         },
       };
 
-      await db
-        .update(ordersTable)
-        .set({
-          status: nextStatus,
-          providerOrderId: foundProviderOrderId || order.providerOrderId || null,
-          meta: nextMeta,
-        })
-        .where(eq(ordersTable.id, order.id));
-
-      if (nextStatus === "reject") {
-        nextMeta = await refundRejectedOrderIfNeeded({
-          orderId: order.id,
-          userId: user.id,
-          totalUsd: String(order.totalUsd),
-          meta: nextMeta,
-        });
-      }
+      const decision = await settleOrder(order.id, nextStatus, foundProviderOrderId || order.providerOrderId || null, nextMeta);
+      if (!decision?.changed) continue;
 
       if (nextStatus !== "wait" && nextStatus !== order.status) {
         try {
@@ -341,7 +295,7 @@ async function syncPendingProviderOrdersForUser(userId: number): Promise<void> {
             lastCheckedAt: new Date().toISOString(),
           },
         };
-        await db.update(ordersTable).set({ meta: nextMeta }).where(eq(ordersTable.id, order.id));
+        await db.update(ordersTable).set({ meta: nextMeta }).where(and(eq(ordersTable.id, order.id), eq(ordersTable.status, "wait")));
       } catch {}
     }
   }
@@ -416,7 +370,7 @@ export async function syncAllPendingProviderOrders(): Promise<{ synced: number; 
             nextMeta.stale = true;
             nextMeta.staleSince = nowIso;
           }
-          await db.update(ordersTable).set({ meta: nextMeta }).where(eq(ordersTable.id, order.id));
+          await db.update(ordersTable).set({ meta: nextMeta }).where(and(eq(ordersTable.id, order.id), eq(ordersTable.status, "wait")));
           continue;
         }
 
@@ -440,23 +394,8 @@ export async function syncAllPendingProviderOrders(): Promise<{ synced: number; 
           nextMeta.staleSince = nowIso;
         }
 
-        await db
-          .update(ordersTable)
-          .set({
-            status: nextStatus,
-            providerOrderId: foundProviderOrderId || order.providerOrderId || null,
-            meta: nextMeta,
-          })
-          .where(eq(ordersTable.id, order.id));
-
-        if (nextStatus === "reject") {
-          nextMeta = await refundRejectedOrderIfNeeded({
-            orderId: order.id,
-            userId: user.id,
-            totalUsd: String(order.totalUsd),
-            meta: nextMeta,
-          });
-        }
+        const decision = await settleOrder(order.id, nextStatus, foundProviderOrderId || order.providerOrderId || null, nextMeta);
+        if (!decision?.changed) continue;
 
         if (nextStatus !== "wait" && nextStatus !== order.status) {
           synced++;
@@ -500,7 +439,7 @@ export async function syncAllPendingProviderOrders(): Promise<{ synced: number; 
               lastCheckedAt: new Date().toISOString(),
             },
           };
-          await db.update(ordersTable).set({ meta: nextMeta }).where(eq(ordersTable.id, order.id));
+          await db.update(ordersTable).set({ meta: nextMeta }).where(and(eq(ordersTable.id, order.id), eq(ordersTable.status, "wait")));
         } catch {}
       }
     }
@@ -922,37 +861,17 @@ router.post("/orders", async (req, res) => {
 
     // P0-5: Step 1 & 2: Deduct balance in transaction BEFORE contacting provider
     // Using conditional atomic update (balanceUsd >= totalUsd) to prevent race conditions
-    const deductionResult = await db.transaction(async (tx) => {
-      const [updatedUser] = await tx
-        .update(usersTable)
-        .set({
-          balanceUsd: sql`${usersTable.balanceUsd} - ${String(totalUsd)}`,
-          totalSpent: sql`${usersTable.totalSpent} + ${String(totalUsd)}`,
-        })
-        .where(and(eq(usersTable.id, user.id), sql`${usersTable.balanceUsd} >= ${String(totalUsd)}`))
-        .returning();
-
-      if (!updatedUser) {
-        return null;
-      }
-
-      const [createdOrder] = await tx
-        .insert(ordersTable)
-        .values({
-          orderNumber,
-          userId: user.id,
-          productId: product.id,
-          quantity: String(effectiveQuantity),
-          userIdentifier: resolvedIdentifier || null,
-          providerOrderUuid: orderUuid,
-          totalUsd,
-          totalSyp: String(totalSyp),
-          status: "wait",
-          meta: baseMeta,
-        })
-        .returning();
-
-      return { updatedUser, order: createdOrder };
+    const deductionResult = await purchaseOrder({
+      orderNumber,
+      userId: user.id,
+      productId: product.id,
+      quantity: String(effectiveQuantity),
+      userIdentifier: resolvedIdentifier || null,
+      providerOrderUuid: orderUuid,
+      totalUsd,
+      totalSyp: String(totalSyp),
+      status: "wait",
+      meta: baseMeta,
     });
 
     if (!deductionResult) {
@@ -1062,43 +981,26 @@ router.post("/orders", async (req, res) => {
       }
     }
 
-    // P0-5: Step 4: If provider failed or rejected, refund balance in transaction
-    if (finalOrderStatus === "reject") {
-      finalMeta = await refundRejectedOrderIfNeeded({
-        orderId: o.id,
-        userId: user.id,
-        totalUsd,
-        meta: finalMeta,
-      });
-      await db
-        .update(ordersTable)
-        .set({
-          status: "reject",
-          providerOrderId: resolvedProviderOrderId,
-          meta: finalMeta,
-        })
-        .where(eq(ordersTable.id, o.id));
-    } else {
-      await db
-        .update(ordersTable)
-        .set({
-          status: finalOrderStatus,
-          providerOrderId: resolvedProviderOrderId,
-          meta: finalMeta,
-        })
-        .where(eq(ordersTable.id, o.id));
+    const decision = await settleOrder(o.id, finalOrderStatus, resolvedProviderOrderId, finalMeta);
+    if (!decision) throw new Error("ORDER_NOT_FOUND");
+    if (!decision.changed) {
+      res.json(CreateOrderResponse.parse(rowToOrder(decision.updated, product)));
+      return;
+    }
+    finalMeta = decision.updated.meta;
+    if (finalOrderStatus !== "reject") {
       updateUserVipLevel(user.id).catch((err) => console.warn("[Auto VIP Update Warning]:", err));
     }
 
-    const balanceAfterUsd =
-      finalOrderStatus === "reject" ? balanceBeforeUsd : addDecimalStrings(balanceBeforeUsd, `-${totalUsd}`);
+    const chargedBalance = deductionResult.updatedUser.balanceUsd;
+    const balanceAfterUsd = decision.refundedBalance ?? chargedBalance;
 
     try {
       await notifyUserOrderCreated({
         telegramId: user.telegramId,
         productName: product.name,
         priceUsd: Number(totalUsd),
-        balanceBefore: Number(balanceBeforeUsd),
+        balanceBefore: Number(addDecimalStrings(chargedBalance, totalUsd)),
         balanceAfter: Number(balanceAfterUsd),
         orderNumber,
         playerId,

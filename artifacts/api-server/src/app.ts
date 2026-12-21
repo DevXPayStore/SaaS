@@ -1,3 +1,4 @@
+import { installWalletLedger } from "./lib/wallet.js";
 import express, { type Express } from "express";
 import path from "node:path";
 import fs from "node:fs";
@@ -184,7 +185,8 @@ if (process.env.NODE_ENV === "production") {
   }
 }
 
-ensureDatabaseSchema();
+await ensureDatabaseSchema();
+if (process.env.DATABASE_URL) await installWalletLedger();
 startOrdersSyncWorker();
 if (process.env.ENABLE_TELEGRAM_WEBHOOKS === "true") {
   primeTelegramIntegrations();

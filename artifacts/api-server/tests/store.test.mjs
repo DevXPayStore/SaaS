@@ -52,6 +52,10 @@ test("profile bans and per-user order totals", async (t) => {
     await pool.query("DELETE FROM orders WHERE product_id IN (SELECT id FROM products WHERE name=$1)", [key]);
     await pool.query("DELETE FROM products WHERE name=$1", [key]);
     await pool.query("DELETE FROM categories WHERE name=$1", [key]);
+    const { rows: [tables] } = await pool.query("SELECT to_regclass('wallet_entries') AS ledger");
+    if (tables.ledger) {
+      await pool.query("DELETE FROM wallet_entries WHERE kind='opening' AND user_id IN (SELECT id FROM users WHERE username=$1)", [key]);
+    }
     await pool.query("DELETE FROM users WHERE username=$1", [key]);
   }
 });

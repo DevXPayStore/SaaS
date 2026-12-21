@@ -1,3 +1,4 @@
+import { settleOrder, decideDeposit } from "../lib/wallet.js";
 import { readObjectSetting } from "../lib/settings.js";
 import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
@@ -183,7 +184,7 @@ async function applyUserBalanceAdjustment(userId: number, body: any) {
       adjustment.operation === "sub"
         ? and(
             eq(usersTable.id, userId),
-            sql`ROUND(${col}::numeric, 2) >= ${adjustment.amountText}`,
+            sql`${col} >= ${adjustment.amountText}`,
           )
         : eq(usersTable.id, userId),
     )
@@ -263,64 +264,20 @@ async function getOrCreateExternalCategoryId(): Promise<number> {
 async function applyDepositStatusChange(id: number, status: string, note?: string) {
   await ensureDepositsTelegramMessageColumn();
 
-  const changeResult = await db.transaction(async (tx: any) => {
-    const [dep] = await tx.select().from(depositsTable).where(eq(depositsTable.id, id)).limit(1);
-    if (!dep) return { error: "not_found" as const };
-    if (dep.method === "sham_cash_auto") {
-      return { error: "auto_managed" as const };
-    }
-
-    if (dep.status === "approved" && status === "approved") {
-      return { error: "already_approved" as const };
-    }
-
-    if (dep.status === "rejected" && status === "rejected") {
-      return { error: "already_rejected" as const };
-    }
-
-    if (status === "approved" && dep.status !== "approved") {
-      const amountUsd = Number(dep.amountUsd);
-      if (amountUsd && amountUsd > 0) {
-        await tx
-          .update(usersTable)
-          .set({
-            balanceUsd: sql`${usersTable.balanceUsd} + ${amountUsd}`,
-          })
-          .where(eq(usersTable.id, dep.userId));
-      }
-
-      // Add user notification
-      try {
-        await tx.insert(notificationsTable).values({
-          targetType: "user",
-          targetUserId: dep.userId,
-          title: "✅ تم قبول إيداعك",
-          content: `تم تأكيد إيداعك وإضافة ${Number(dep.amountUsd || 0).toFixed(2)}$ إلى محفظتك بنجاح`,
-          status: "sent",
-        });
-      } catch (e) {
-        console.debug("User notification insert error (ignored):", e);
-      }
-    } else if (status === "rejected" && dep.status !== "rejected") {
-      try {
-        await tx.insert(notificationsTable).values({
-          targetType: "user",
-          targetUserId: dep.userId,
-          title: "❌ تم رفض طلب الإيداع",
-          content: note || "تم رفض طلب الإيداع من قبل الإدارة. يرجى مراجعة الدعم الفني.",
-          status: "sent",
-        });
-      } catch (e) {
-        console.debug("User notification insert error (ignored):", e);
-      }
-    }
-
-    const [updated] = await tx
-      .update(depositsTable)
-      .set({ status })
-      .where(eq(depositsTable.id, id))
-      .returning();
-
+  const changeResult = await db.transaction(async tx => {
+    const result = await decideDeposit(tx, id, status);
+    if ("error" in result) return result;
+    const { dep, updated } = result;
+    const approved = status === "approved";
+    await tx.insert(notificationsTable).values({
+      targetType: "user",
+      targetUserId: dep.userId,
+      title: approved ? "✅ تم قبول إيداعك" : "❌ تم رفض طلب الإيداع",
+      content: approved
+        ? `تم تأكيد إيداعك وإضافة ${Number(dep.amountUsd).toFixed(2)}$ إلى محفظتك بنجاح`
+        : note || "تم رفض طلب الإيداع من قبل الإدارة. يرجى مراجعة الدعم الفني.",
+      status: "sent",
+    });
     return { updated, dep };
   });
 
@@ -345,7 +302,7 @@ async function applyDepositStatusChange(id: number, status: string, note?: strin
           userId: user.id,
           id: dep.id,
           amountUsd: dep.amountUsd,
-          amountSyp: dep.amountSyp,
+          amountSyp: dep.amountSyp ?? undefined,
           currency: dep.currency,
         });
       } else if (status === "rejected") {
@@ -374,23 +331,11 @@ async function applyOrderStatusChange(
   note?: string,
   providerOrderId?: string,
 ) {
-  const [order] = await db
-    .select()
-    .from(ordersTable)
-    .where(eq(ordersTable.id, id))
-    .limit(1);
-  if (!order) return { error: "not_found" as const };
-
-  const updateFields: Record<string, any> = { status };
-  if (providerOrderId !== undefined && providerOrderId !== null) {
-    updateFields.providerOrderId = String(providerOrderId).trim() || null;
-  }
-
-  const [updated] = await db
-    .update(ordersTable)
-    .set(updateFields)
-    .where(eq(ordersTable.id, id))
-    .returning();
+  const decision = await settleOrder(id, status, providerOrderId?.trim() || undefined);
+  if (!decision) return { error: "not_found" as const };
+  const { updated: order } = decision;
+  if (!decision.changed) return { error: "already_processed" as const };
+  const updated = order;
 
   const [user] = await db
     .select()
@@ -2382,6 +2327,7 @@ router.post("/admin/orders/:id/status", requireAdmin, async (req, res) => {
   };
   const id = Number(req.params.id);
   const result = await applyOrderStatusChange(id, status, note, providerOrderId);
+  if (result.error === "already_processed") { res.status(409).json({ error: "تمت معالجة الطلب مسبقاً" }); return; }
   if ("error" in result) {
     res.status(404).json({ error: "غير موجود" });
     return;
@@ -2409,6 +2355,7 @@ router.patch("/admin/orders/:id/accept", requireAdmin, async (req, res) => {
       adminNote || note,
       providerOrderId,
     );
+    if (result.error === "already_processed") { res.status(409).json({ error: "تمت معالجة الطلب مسبقاً" }); return; }
     if ("error" in result) {
       return res.status(404).json({ error: "الطلب غير موجود" });
     }
@@ -2432,6 +2379,7 @@ router.patch("/admin/orders/:id/reject", requireAdmin, async (req, res) => {
       note?: string;
     };
     const result = await applyOrderStatusChange(id, "reject", adminNote || note);
+    if (result.error === "already_processed") { res.status(409).json({ error: "تمت معالجة الطلب مسبقاً" }); return; }
     if ("error" in result) {
       return res.status(404).json({ error: "الطلب غير موجود" });
     }
@@ -2512,6 +2460,7 @@ router.patch("/admin/deposits/:id/approve", requireAdmin, async (req, res) => {
       return res.status(400).json({ error: "معرف الإيداع غير صالح" });
     }
     const result = await applyDepositStatusChange(id, "approved");
+    if ("error" in result && result.error === "invalid_transition") { res.status(409).json({ error: "تغيير حالة الإيداع غير مسموح" }); return; }
     if ("error" in result) {
       if (result.error === "auto_managed") {
         return res.status(400).json({ error: "إيداع شام كاش التلقائي يُدار تلقائيًا عبر API ولا يقبل موافقة يدوية." });
@@ -2545,6 +2494,7 @@ router.patch("/admin/deposits/:id/reject", requireAdmin, async (req, res) => {
       return res.status(400).json({ error: "معرف الإيداع غير صالح" });
     }
     const result = await applyDepositStatusChange(id, "rejected");
+    if ("error" in result && result.error === "invalid_transition") { res.status(409).json({ error: "تغيير حالة الإيداع غير مسموح" }); return; }
     if ("error" in result) {
       if (result.error === "auto_managed") {
         return res.status(400).json({ error: "إيداع شام كاش التلقائي يُدار تلقائيًا عبر API ولا يقبل رفض يدوي." });
@@ -2574,6 +2524,7 @@ router.post("/admin/deposits/:id/status", requireAdmin, async (req, res) => {
   const { status, note } = req.body as { status: string; note?: string };
   const id = Number(req.params.id);
   const result = await applyDepositStatusChange(id, status);
+  if ("error" in result && result.error === "invalid_transition") { res.status(409).json({ error: "تغيير حالة الإيداع غير مسموح" }); return; }
   if ("error" in result) {
     if (result.error === "auto_managed") {
       res.status(400).json({ error: "إيداع شام كاش التلقائي يُدار تلقائيًا عبر API ولا يقبل موافقة/رفض يدوي." });
@@ -3997,6 +3948,7 @@ router.patch("/admin/orders/:id/status", requireAdmin, async (req, res) => {
   };
   const id = Number(req.params.id);
   const result = await applyOrderStatusChange(id, status, note, providerOrderId);
+  if (result.error === "already_processed") { res.status(409).json({ error: "تمت معالجة الطلب مسبقاً" }); return; }
   if ("error" in result) {
     res.status(404).json({ error: "غير موجود" });
     return;
@@ -4014,6 +3966,7 @@ router.patch("/admin/deposits/:id/status", requireAdmin, async (req, res) => {
   const { status } = req.body as { status: string };
   const id = Number(req.params.id);
   const result = await applyDepositStatusChange(id, status);
+  if ("error" in result && result.error === "invalid_transition") { res.status(409).json({ error: "تغيير حالة الإيداع غير مسموح" }); return; }
   if ("error" in result) {
     if (result.error === "auto_managed") {
       res.status(400).json({ error: "إيداع شام كاش التلقائي يُدار تلقائيًا عبر API ولا يقبل موافقة/رفض يدوي." });

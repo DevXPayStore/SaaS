@@ -1,3 +1,4 @@
+import { decideDeposit } from "../lib/wallet.js";
 import { Router, type IRouter } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { db, depositsTable, settingsTable, usersTable } from "@workspace/db";
@@ -91,31 +92,9 @@ async function readAdminTelegramIds(): Promise<Set<string>> {
 
 async function applyDepositDecision(depositId: number, status: "approved" | "rejected") {
   await ensureDepositsTelegramMessageColumn();
-  const [dep] = await db
-    .select()
-    .from(depositsTable)
-    .where(eq(depositsTable.id, depositId))
-    .limit(1);
-
-  if (!dep) return { ok: false as const, message: "الطلب غير موجود" };
-  if (dep.method === "sham_cash_auto") {
-    return { ok: false as const, message: "إيداع شام كاش التلقائي يُدار حصرياً عبر التحقق الآلي ولا يقبل الموافقة اليدوية." };
-  }
-  if (dep.status !== "pending") return { ok: false as const, message: `تمت معالجته مسبقاً (${dep.status})` };
-
-  if (status === "approved") {
-    const amountUsd = Number(dep.amountUsd);
-    if (amountUsd && amountUsd > 0) {
-      await db
-        .update(usersTable)
-        .set({
-          balanceUsd: sql`${usersTable.balanceUsd} + ${amountUsd}`,
-        })
-        .where(eq(usersTable.id, dep.userId));
-    }
-  }
-
-  await db.update(depositsTable).set({ status }).where(eq(depositsTable.id, depositId));
+  const result = await db.transaction(tx => decideDeposit(tx, depositId, status));
+  if ("error" in result) return { ok: false as const, message: "الإيداع غير متاح للمعالجة اليدوية أو تمت معالجته مسبقاً" };
+  const { dep } = result;
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, dep.userId)).limit(1);
   if (user) {
