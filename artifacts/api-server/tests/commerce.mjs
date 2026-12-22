@@ -57,6 +57,14 @@ export async function checkCommerce(port, exec, ids, { signup, admin }, pool) {
     transactionId: "fixture-1",
     amountUsd: "10.20",
   };
+  // Synthetic paid period to check disabled capabilities before the wallet is touched.
+  await exec("insert into rental_plans(code,title,price,days,grace,features) values ('limited','test',1,1,0,'')");
+  await exec(`insert into rental_receipts(reference,store_id,actor,plan_code,terms,amount,starts_at,ends_at)
+    select 'feature-check',$1,id,'limited','{"limits":{"buy":false,"deposit":false}}',1,now(),now()+interval '1 day' from platform_admins limit 1`,[ids.alpha]);
+  assert.equal((await call("alpha","deposits",payment,user)).status,403);
+  assert.equal((await call("alpha","orders",{productId:products.alpha},{...user,"Idempotency-Key":"blocked-request"})).status,403);
+  await exec("delete from rental_receipts where reference='feature-check'");
+  await exec("delete from rental_plans where code='limited'");
   const dep = await call("alpha", "deposits", payment, user);
   assert.equal(dep.status, 201);
   assert.equal((await call("alpha", "deposits", payment, user)).status, 409);

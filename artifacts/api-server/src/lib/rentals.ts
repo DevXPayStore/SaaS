@@ -3,7 +3,8 @@ import type { StoreTx } from "./storeContext.js";
 
 export async function billingOverview(tx: StoreTx) {
   return {
-    monthly: (await tx.execute(sql`
+    monthly: (
+      await tx.execute(sql`
       with calendar as (
         select date_trunc('month', now() at time zone 'UTC') - n * interval '1 month' as start
         from generate_series(0,5) as n
@@ -13,7 +14,8 @@ export async function billingOverview(tx: StoreTx) {
       on r.received_at >= (c.start at time zone 'UTC')
       and r.received_at < ((c.start + interval '1 month') at time zone 'UTC')
       group by c.start order by c.start
-    `)).rows,
+    `)
+    ).rows,
     plans: (await tx.execute(sql`select * from rental_plans order by code`))
       .rows,
     revenue: (
@@ -27,11 +29,11 @@ export async function billingOverview(tx: StoreTx) {
       )
     ).rows,
     stores: (
-      await tx.execute(sql`select slug,name,status,is_primary,plan_code,paid_until,access_until,
+      await tx.execute(sql`select limits,usage,slug,name,status,is_primary,plan_code,paid_until,access_until,
 case when is_primary then 'exempt' when access_until is null then 'legacy'
 when paid_until is null then 'pending' when access_until<=now() then 'expired'
 when paid_until<=now() then 'grace' else 'paid' end as billing
-from stores order by is_primary desc,slug`)
+from stores join rental_usage u on u.store_id=stores.id order by is_primary desc,slug`)
     ).rows,
   };
 }
@@ -61,6 +63,21 @@ export async function bill(
     return 400;
   if (typeof code !== "string" || !/^[a-z0-9-]{2,32}$/.test(code)) return 400;
   if (action === "plan") {
+    const limits = body.limits === undefined ? {} : body.limits;
+    if (
+      limits === null ||
+      typeof limits !== "object" ||
+      Array.isArray(limits) ||
+      Object.entries(limits).some(([k, v]) =>
+        ["buy", "deposit"].includes(k)
+          ? typeof v !== "boolean"
+          : !["products", "providers", "staff", "domains"].includes(k) ||
+            !Number.isSafeInteger(v) ||
+            v < 0 ||
+            v > 1000000,
+      )
+    )
+      return 400;
     if (
       typeof title !== "string" ||
       !title.trim() ||
@@ -81,10 +98,10 @@ export async function bill(
     )
       return 400;
     const saved =
-      await tx.execute(sql`insert into rental_plans(code,title,price,days,grace,features)
-values(${code},${title.trim()},${price},${days},${grace},${features})
+      await tx.execute(sql`insert into rental_plans(code,title,price,days,grace,features,limits)
+values(${code},${title.trim()},${price},${days},${grace},${features},${JSON.stringify(limits)}::jsonb)
 on conflict(code) do update set title=excluded.title,price=excluded.price,days=excluded.days,
-grace=excluded.grace,features=excluded.features,revision=rental_plans.revision+1
+grace=excluded.grace,features=excluded.features,limits=excluded.limits,revision=rental_plans.revision+1
 where rental_plans.revision::text=${String(revision)}`);
     return saved.rowCount ? null : 409;
   }

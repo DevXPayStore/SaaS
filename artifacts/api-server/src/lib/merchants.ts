@@ -44,7 +44,6 @@ from admins a join store_memberships m on a.id=m.admin_id order by m.role,a.user
     hash = await bcrypt.hash(password, 12);
   }
   if (action === "staff") {
-    if (store.is_primary) return 403;
     id = (
       await tx.execute(sql`insert into admins(username,full_name,password,role,active)
 values(${username},${String(fullName).trim()},${hash},'admin',true) on conflict do nothing returning id`)

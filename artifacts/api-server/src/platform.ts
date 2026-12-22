@@ -53,6 +53,8 @@ and not has_column_privilege('store_memberships','role','UPDATE')
 and (select count(*)=3 from pg_class where oid in ('admins'::regclass,'store_memberships'::regclass,'store_sessions'::regclass) and relrowsecurity and relforcerowsecurity)
 and not has_table_privilege('platform_audit','UPDATE,DELETE,TRUNCATE')
 and not has_any_column_privilege('rental_receipts','UPDATE')
+and not has_any_column_privilege('rental_counts','INSERT,UPDATE')
+and not has_table_privilege('rental_counts','DELETE,TRUNCATE')
 and not has_table_privilege('rental_receipts','DELETE,TRUNCATE')
 and has_table_privilege('rental_receipts','INSERT')
 and not has_table_privilege('platform_admins','INSERT,UPDATE,DELETE')
@@ -250,6 +252,12 @@ where slug=${slug} and not is_primary returning id`)
     return res.sendStatus(result);
   });
   const error: express.ErrorRequestHandler = (_err, _req, res, _next) => {
+    if ((_err?.cause ?? _err).code === "P7401") {
+      res
+        .status(409)
+        .json({ error: "plan_limit", resource: (_err.cause ?? _err).detail });
+      return;
+    }
     res.sendStatus(_err instanceof DomainConflict ? 409 : 500);
   };
   app.use(error);

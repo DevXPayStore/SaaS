@@ -224,3 +224,90 @@ ALTER TABLE store_domains
 CREATE UNIQUE INDEX IF NOT EXISTS one_primary_domain ON store_domains(store_id) WHERE is_primary;
 ALTER TABLE platform_audit ADD COLUMN IF NOT EXISTS domain_host text;
 ALTER TABLE platform_audit ADD COLUMN IF NOT EXISTS target_admin_id integer;
+
+ALTER TABLE rental_plans ADD COLUMN IF NOT EXISTS limits jsonb NOT NULL DEFAULT '{}' CHECK(jsonb_typeof(limits)='object');
+ALTER TABLE store_domains ADD COLUMN IF NOT EXISTS managed boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS receipt_period ON rental_receipts(store_id,starts_at DESC);
+CREATE TABLE IF NOT EXISTS rental_counts (
+  store_id uuid REFERENCES stores(id),
+  resource text NOT NULL,
+  used bigint NOT NULL CHECK(used>=0),
+  PRIMARY KEY(store_id,resource)
+);
+-- Snapshot terms take effect at the start of the paid period, including early renewals.
+CREATE OR REPLACE VIEW rental_usage AS
+SELECT s.id AS store_id,
+  CASE WHEN s.is_primary THEN '{}'::jsonb
+       WHEN s.access_until IS NOT NULL AND s.paid_until IS NULL THEN '{"products":0,"providers":0,"staff":0,"domains":0}'::jsonb
+       ELSE coalesce((SELECT terms->'limits' FROM rental_receipts
+         WHERE store_id=s.id AND starts_at<=now() ORDER BY starts_at DESC LIMIT 1),'{}'::jsonb)
+  END AS limits,
+  coalesce((SELECT jsonb_object_agg(resource,used) FROM rental_counts WHERE store_id=s.id),'{}'::jsonb) AS usage
+FROM stores s;
+
+-- Reconcile existing rows during the offline migration, including FORCE RLS tables.
+DO $backfill$
+DECLARE sid uuid;
+BEGIN
+  FOR sid IN SELECT id FROM stores LOOP
+    PERFORM set_config('app.store_id',sid::text,true);
+    INSERT INTO rental_counts(store_id,resource,used) VALUES
+      (sid,'products',(SELECT count(*) FROM products WHERE store_id=sid)),
+      (sid,'providers',(SELECT count(*) FROM providers WHERE store_id=sid)),
+      (sid,'staff',(SELECT count(*) FROM store_memberships WHERE store_id=sid AND active AND role='staff')),
+      (sid,'domains',(SELECT count(*) FROM store_domains WHERE store_id=sid AND NOT managed))
+    ON CONFLICT(store_id,resource) DO UPDATE SET used=excluded.used;
+  END LOOP;
+END $backfill$;
+
+CREATE OR REPLACE FUNCTION maintain_rental_count() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE
+  sid uuid := coalesce(NEW.store_id,OLD.store_id);
+  kind text := TG_ARGV[0];
+  was boolean := TG_OP<>'INSERT';
+  present boolean := TG_OP<>'DELETE';
+  quantity bigint;
+  maximum integer;
+BEGIN
+  IF TG_OP='UPDATE' AND NEW.store_id<>OLD.store_id THEN
+    RAISE EXCEPTION 'Cannot transfer tenant resources';
+  END IF;
+  IF kind='staff' THEN
+    was := was AND OLD.role='staff' AND OLD.active;
+    present := present AND NEW.role='staff' AND NEW.active;
+  ELSIF kind='domains' THEN
+    was := was AND NOT OLD.managed;
+    present := present AND NOT NEW.managed;
+  END IF;
+  IF was=present THEN RETURN NULL; END IF;
+  IF was THEN
+    UPDATE rental_counts SET used=used-1 WHERE store_id=sid AND resource=kind;
+    RETURN NULL;
+  END IF;
+  -- Serialize writers on a single counter. A rejected addition rolls back its counter too.
+  INSERT INTO rental_counts(store_id,resource,used) VALUES(sid,kind,1)
+  ON CONFLICT(store_id,resource) DO UPDATE SET used=rental_counts.used+1 RETURNING used INTO quantity;
+  SELECT (limits->>kind)::integer INTO maximum FROM rental_usage WHERE store_id=sid;
+  IF quantity>maximum THEN
+    RAISE EXCEPTION 'Rental limit exceeded' USING ERRCODE='P7401',DETAIL=kind;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION maintain_rental_count() FROM PUBLIC;
+DO $secure$
+BEGIN
+  EXECUTE format('ALTER FUNCTION maintain_rental_count() SET search_path=pg_catalog,%I,pg_temp',current_schema());
+END $secure$;
+CREATE OR REPLACE TRIGGER rental_product AFTER INSERT OR DELETE OR UPDATE OF store_id ON products
+  FOR EACH ROW EXECUTE FUNCTION maintain_rental_count('products');
+CREATE OR REPLACE TRIGGER rental_provider AFTER INSERT OR DELETE OR UPDATE OF store_id ON providers
+  FOR EACH ROW EXECUTE FUNCTION maintain_rental_count('providers');
+CREATE OR REPLACE TRIGGER rental_staff AFTER INSERT OR DELETE OR UPDATE OF store_id,active,role ON store_memberships
+  FOR EACH ROW EXECUTE FUNCTION maintain_rental_count('staff');
+CREATE OR REPLACE TRIGGER rental_domain AFTER INSERT OR DELETE OR UPDATE OF store_id,managed ON store_domains
+  FOR EACH ROW EXECUTE FUNCTION maintain_rental_count('domains');
+
+CREATE OR REPLACE VIEW store_capabilities WITH (security_barrier=true) AS
+SELECT coalesce((limits->>'buy')::boolean,true) AS buy,
+       coalesce((limits->>'deposit')::boolean,true) AS deposit
+FROM rental_usage WHERE store_id=nullif(current_setting('app.store_id',true),'')::uuid;

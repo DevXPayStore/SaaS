@@ -13,3 +13,5 @@ GRANT INSERT(host,store_id,challenge,verified_at,is_primary), UPDATE(challenge,v
 GRANT SELECT(username,full_name,active), UPDATE(username,full_name,password) ON admins TO platform_web;
 GRANT SELECT(admin_id,role,permissions,active), UPDATE(active,permissions) ON store_memberships TO platform_web;
 GRANT SELECT(admin_id,expires_at) ON store_sessions TO platform_web;
+GRANT SELECT ON rental_usage TO platform_web;
+GRANT INSERT(managed) ON store_domains TO platform_web;

@@ -463,3 +463,17 @@ code {
     font-size: 22px;
   }
 }
+#limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 10px;
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 18px 0;
+}
+.actions p {
+  margin: 6px 0;
+  font-size: 13px;
+}

@@ -7,7 +7,7 @@
 امنح shadow_commerce صلاحيات الكتالوج والهوية المذكورة في تعليمات العزل ثم أضف المنح أدناه. تحقق من أسماء التسلسلات أولًا. لا تمنح هذا الحساب مفاتيح المزوّدين ولا عضوية دور المزامنة.
 
 ```sql
-GRANT SELECT ON wallet_entries,orders,deposits,payment_methods,vip_memberships,notifications TO shadow_commerce;
+GRANT SELECT ON store_capabilities,wallet_entries,orders,deposits,payment_methods,vip_memberships,notifications TO shadow_commerce;
 GRANT SELECT(id,name,active,provider_type) ON providers TO shadow_commerce;
 GRANT UPDATE(balance_usd,total_spent,vip_level) ON users TO shadow_commerce;
 GRANT INSERT ON orders,deposits,notifications TO shadow_commerce;

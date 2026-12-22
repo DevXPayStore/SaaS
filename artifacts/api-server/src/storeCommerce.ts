@@ -42,14 +42,12 @@ const digest = (values: unknown[]) =>
 const ok = (body: unknown) => ({ status: 200, body });
 
 async function notify(tx: StoreTx, userId: number, content: string) {
-  await tx
-    .insert(notificationsTable)
-    .values({
-      targetType: "user",
-      targetUserId: userId,
-      content,
-      status: "sent",
-    });
+  await tx.insert(notificationsTable).values({
+    targetType: "user",
+    targetUserId: userId,
+    content,
+    status: "sent",
+  });
 }
 
 export async function finishOrder(
@@ -96,6 +94,13 @@ export async function commerce(
       : permissions !== undefined)
   )
     return { status: 403 };
+  const allowed = async (feature: "buy" | "deposit") =>
+    (await tx.execute(sql`select buy,deposit from store_capabilities`))
+      .rows[0]?.[feature] === true;
+  const unavailable = {
+    status: 403,
+    body: { error: "هذه الخدمة غير متاحة ضمن باقة المتجر" },
+  };
   const body = req.body ?? {};
   const id = Number(req.params.id);
   const list = async (query: ReturnType<typeof sql>) =>
@@ -170,6 +175,7 @@ export async function commerce(
       return ok({ id, status: result.updated.status });
     }
     case "deposit": {
+      if (!(await allowed("deposit"))) return unavailable;
       const amount = String(body.amountUsd ?? "");
       const ref =
         typeof body.transactionId === "string" ? body.transactionId.trim() : "";
@@ -234,6 +240,7 @@ export async function commerce(
         .where(eq(productsTable.id, productId));
       if (!product || !product.available) return missing;
       if (product.providerId || product.source !== "manual") return conflict;
+      if (!(await allowed("buy"))) return unavailable;
       if (
         Array.isArray(product.params) &&
         product.params.length > 0 &&

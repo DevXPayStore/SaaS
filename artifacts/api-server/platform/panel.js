@@ -175,6 +175,54 @@ const states = {
   expired: "منتهي",
   exempt: "معفى",
 };
+const resources = {
+  products: "المنتجات",
+  staff: "الموظفون النشطون",
+  domains: "النطاقات الخاصة",
+  providers: "المزوّدون",
+};
+for (const [key, title] of Object.entries(resources)) {
+  const label = document.createElement("label");
+  label.textContent = title;
+  const input = document.createElement("input");
+  input.type = "number";
+  input.min = "0";
+  input.max = "1000000";
+  input.placeholder = "غير محدود";
+  input.dataset.resource = key;
+  label.append(input);
+  el("limits").append(label);
+}
+function renderUsage(parent, s) {
+  const details = document.createElement("details");
+  const heading = document.createElement("summary");
+  let alert = false;
+  details.append(heading);
+  for (const [key, title] of Object.entries(resources)) {
+    const used = s.usage?.[key] ?? 0;
+    const max = s.limits?.[key];
+    const line = document.createElement("p");
+    line.textContent = title + " • " + used + " من " + (max ?? "∞");
+    if (max === 0 && !used) line.textContent = title + " • غير متاح";
+    else if (max !== undefined && used >= max * 0.8) {
+      alert = true;
+      line.className = "warn";
+      line.textContent +=
+        used > max
+          ? " • تجاوز الحد"
+          : used === max
+            ? " • مكتمل"
+            : " • اقترب من الحد";
+    }
+    details.append(line);
+  }
+  if (s.limits?.buy === false) details.append("الشراء معطّل ");
+  if (s.limits?.deposit === false) details.append("الإيداع معطّل");
+  heading.textContent = alert ? "تنبيه السعة" : "الاستهلاك";
+  if (alert) heading.className = "warn";
+  parent.append(details);
+}
+
 function billing(stores, plans, revenue, receipts) {
   const edit = el("plan"),
     renew = el("renew").elements;
@@ -200,13 +248,22 @@ function billing(stores, plans, revenue, receipts) {
       p.days + " يوم",
       p.grace + " أيام سماح",
       p.features,
+      p.limits?.buy === false ? "الشراء معطّل" : "الشراء متاح",
+      p.limits?.deposit === false ? "الإيداع معطّل" : "الإيداع متاح",
+      Object.entries(resources)
+        .map(([k, label]) => label + " " + (p.limits?.[k] ?? "∞"))
+        .join(" • "),
     );
     const button = document.createElement("button");
     button.textContent = "تعديل";
     button.onclick = async () => {
       el("editor").open = true;
-      for (const input of edit.querySelectorAll("input"))
-        input.value = p[input.name];
+      for (const input of edit.querySelectorAll("input:not([type=checkbox])"))
+        input.value = input.dataset.resource
+          ? (p.limits?.[input.dataset.resource] ?? "")
+          : p[input.name];
+      el("allowBuy").checked = p.limits?.buy !== false;
+      el("allowDeposit").checked = p.limits?.deposit !== false;
       edit.elements.code.readOnly = true;
       edit.dataset.revision = p.revision;
       edit.elements.title.focus();
@@ -237,6 +294,15 @@ el("plan").onsubmit = async (e) => {
     "plan",
     {
       ...data,
+      limits: {
+        buy: el("allowBuy").checked,
+        deposit: el("allowDeposit").checked,
+        ...Object.fromEntries(
+          [...el("limits").querySelectorAll("input")]
+            .filter((i) => i.value !== "")
+            .map((i) => [i.dataset.resource, Number(i.value)]),
+        ),
+      },
       days: Number(data.days),
       grace: Number(data.grace),
       revision: e.target.dataset.revision,
@@ -359,7 +425,7 @@ function renderTeam({ slug, members, sections }) {
     details.append(summary, form);
     parent.append(details);
   }
-  if (!primary) editor(el("staffEditor"), "staff");
+  editor(el("staffEditor"), "staff");
 
   for (const member of members) {
     const owner = member.role === "owner";
@@ -446,6 +512,7 @@ function render({
             new Date(s.access_until).toLocaleString("ar")
         : "",
     );
+    renderUsage(article, s);
     if (s.is_primary) {
       article.append("المتجر الرئيسي");
       continue;
@@ -509,6 +576,18 @@ async function run(action, data = {}, form) {
       if (action === "login")
         el("notice").textContent = "تحقق من بيانات الدخول";
       return;
+    }
+    if (
+      response.status === 409 &&
+      response.headers.get("content-type")?.includes("application/json")
+    ) {
+      const problem = await response.json();
+      if (problem.error === "plan_limit")
+        throw Error(
+          "بلغ المتجر حد الباقة في فئة " +
+            resources[problem.resource] +
+            ". راجع الاستهلاك في صفحة المتاجر.",
+        );
     }
     if (response.status === 429)
       throw Error("تم تجاوز عدد المحاولات. انتظر قليلًا ثم حاول مجددًا.");

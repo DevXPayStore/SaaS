@@ -244,6 +244,22 @@
                   required
               /></label>
               <label>المميزات<input name="features" maxlength="600" /></label>
+              <fieldset>
+                <legend>حدود الباقة</legend>
+                <small
+                  >اترك الحقل فارغًا لسعة غير محدودة أو أدخل صفرًا لمنع الإضافات
+                  الجديدة.</small
+                >
+                <div id="limits"></div>
+                <label
+                  ><input type="checkbox" id="allowBuy" checked /> استقبال طلبات
+                  شراء جديدة</label
+                >
+                <label
+                  ><input type="checkbox" id="allowDeposit" checked /> استقبال
+                  طلبات إيداع يدوية جديدة</label
+                >
+              </fieldset>
               <button>حفظ الباقة</button>
               <button type="reset">إلغاء التعديل</button>
             </form>

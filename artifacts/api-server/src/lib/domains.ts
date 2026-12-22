@@ -29,8 +29,8 @@ export async function assignSubdomain(
   if (!validHost(host) || under(host, panel) || under(panel, host))
     throw new DomainConflict();
   const result =
-    await tx.execute(sql`insert into store_domains(host,store_id,verified_at,is_primary)
-values(${host},${id},now(),not exists(select from store_domains where store_id=${id} and is_primary))
+    await tx.execute(sql`insert into store_domains(host,store_id,verified_at,managed,is_primary)
+values(${host},${id},now(),true,not exists(select from store_domains where store_id=${id} and is_primary))
 on conflict do nothing`);
   if (!result.rowCount) throw new DomainConflict();
 }

@@ -15,6 +15,7 @@ export async function createTenantCatalog(
     SELECT NOT r.rolsuper AND NOT r.rolbypassrls
       AND bool_and(c.relrowsecurity AND c.relforcerowsecurity AND NOT pg_has_role(c.relowner, 'MEMBER'))
       AND (NOT ${commerce} OR (
+          has_table_privilege('store_capabilities','SELECT') AND
         to_regclass('tenant_manual_reference') IS NOT NULL AND EXISTS (
           SELECT 1 FROM pg_trigger WHERE tgrelid='users'::regclass AND tgname='wallet_balance_change'
           AND tgenabled IN ('O','A')
@@ -23,6 +24,8 @@ export async function createTenantCatalog(
       AND NOT has_table_privilege('platform_admins', 'SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_any_column_privilege('rental_receipts','SELECT,INSERT,UPDATE')
       AND NOT has_table_privilege('rental_receipts','DELETE,TRUNCATE')
+      AND NOT has_any_column_privilege('rental_counts','SELECT,INSERT,UPDATE')
+      AND NOT has_table_privilege('rental_counts','DELETE,TRUNCATE')
       AND NOT has_any_column_privilege('stores','UPDATE')
       AND NOT has_table_privilege('store_memberships', 'INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege('admins', 'INSERT,UPDATE,DELETE')
