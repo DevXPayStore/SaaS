@@ -1,4 +1,140 @@
 const el = (id) => document.getElementById(id);
+const pages = [...document.querySelectorAll(".content>section")];
+const nav = document.querySelector("nav");
+for (const [i, page] of pages.entries()) {
+  const a = document.createElement("a");
+  a.href = "#" + page.id;
+  a.textContent = page.querySelector("h1").textContent;
+  const icon = document.createElement("span");
+  icon.textContent = ["◫", "▤", "♙", "◎", "◇", "◒", "◷"][i];
+  icon.setAttribute("aria-hidden", "true");
+  a.prepend(icon);
+  nav.append(a);
+}
+function navigate() {
+  const selected =
+    pages.find((page) => page.id === location.hash.slice(1)) || pages[0];
+  for (const page of pages) page.hidden = page !== selected;
+  for (const a of nav.children)
+    a.setAttribute(
+      "aria-current",
+      a.hash === "#" + selected.id ? "page" : "false",
+    );
+  document.title = selected.querySelector("h1").textContent + " | ShadowXSaaS";
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", navigate);
+el("notice").onclick = () => (el("notice").textContent = "");
+navigate();
+function setTheme(dark) {
+  document.documentElement.classList.toggle("dark", dark);
+  el("theme").textContent = dark ? "☀ فاتح" : "☾ داكن";
+}
+setTheme(
+  (localStorage.getItem("appearance") ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) ===
+    "dark",
+);
+el("theme").onclick = () => {
+  const dark = !document.documentElement.classList.contains("dark");
+  setTheme(dark);
+  localStorage.setItem("appearance", dark ? "dark" : "light");
+};
+function ask(message) {
+  const dialog = el("ask");
+  el("question").textContent = message;
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) =>
+    dialog.addEventListener(
+      "close",
+      () => resolve(dialog.returnValue === "yes"),
+      { once: true },
+    ),
+  );
+}
+function filter(key) {
+  const query = el(key + "Query")
+    .value.toLowerCase()
+    .trim();
+  const status = el(key + "Filter").value;
+  let visible = 0;
+  for (const tr of el(key).rows) {
+    tr.hidden =
+      !tr.dataset.search.includes(query) ||
+      (!!status && !tr.dataset.tags.split(" ").includes(status));
+    if (!tr.hidden) visible++;
+  }
+  el(key + "Empty").hidden = visible > 0;
+}
+for (const key of ["team", "stores"]) {
+  el(key + "Query").oninput = el(key + "Filter").onchange = () => filter(key);
+}
+function tabulate(key, tags, ...fields) {
+  const tr = el(key).insertRow();
+  tr.dataset.tags = tags;
+  tr.dataset.search = fields.slice(0, 3).join(" ").toLowerCase();
+  fields.forEach((value, i) => {
+    const cell = tr.insertCell();
+    cell.dataset.title =
+      el(key).closest("table").tHead.rows[0].cells[i].textContent;
+    cell.textContent = value || "—";
+  });
+  const actions = tr.insertCell();
+  actions.className = "actions";
+  return actions;
+}
+const available = (s) =>
+  s.status === "active" && !["expired", "pending"].includes(s.billing);
+function dashboard(stores, revenue, monthly, events) {
+  for (const id of ["counts", "chart", "attention", "recent"])
+    el(id).replaceChildren();
+  const active = stores.filter(available).length;
+  for (const [label, value] of [
+    ["إجمالي التحصيل", "$" + revenue],
+    ["إجمالي المتاجر", stores.length],
+    ["المتاجر النشطة", active],
+    ["اشتراكات مدفوعة", stores.filter((s) => s.billing === "paid").length],
+  ])
+    row("counts", label, value);
+  const max = Math.max(1, ...monthly.map((m) => Number(m.total)));
+  for (const { month, total } of monthly) {
+    const bar = document.createElement("progress");
+    bar.max = max;
+    bar.value = Number(total);
+    bar.setAttribute("aria-label", month);
+    const line = row("chart", month, "$" + total);
+    line.firstChild.after(bar);
+  }
+  for (const key of ["pending", "grace", "expired", "suspended"]) {
+    const count = stores.filter((s) =>
+      key === "suspended"
+        ? s.status === key
+        : s.status === "active" && s.billing === key,
+    ).length;
+    const b = document.createElement("button");
+    b.textContent = (states[key] || "معلّق يدوياً") + "  ·  " + count;
+    b.onclick = () => {
+      el("storesQuery").value = "";
+      el("storesFilter").value = key;
+      filter("stores");
+      location.hash = "shops";
+    };
+    el("attention").append(b);
+  }
+  if (!events.length) row("recent", "لا توجد عمليات بعد");
+  for (const e of events.slice(0, 4))
+    row(
+      "recent",
+      labels[e.action] || e.action,
+      e.slug || "المنصة",
+      e.username,
+      new Date(e.happened_at).toLocaleString("ar"),
+    );
+}
+let pending = 0,
+  toast;
+
 const labels = {
   staff: "إضافة موظف",
   profile: "تعديل بيانات الحساب",
@@ -67,7 +203,7 @@ function billing(stores, plans, revenue, receipts) {
     );
     const button = document.createElement("button");
     button.textContent = "تعديل";
-    button.onclick = () => {
+    button.onclick = async () => {
       el("editor").open = true;
       for (const input of edit.querySelectorAll("input"))
         input.value = p[input.name];
@@ -77,6 +213,8 @@ function billing(stores, plans, revenue, receipts) {
     };
     article.append(button);
   }
+  if (!plans.length) row("plans", "لم تُضف أي باقة بعد");
+  if (!receipts.length) row("receipts", "لا توجد دفعات مسجّلة بعد");
   el("revenue").textContent = "إجمالي التحصيل بالدولار " + revenue;
   for (const r of receipts)
     row(
@@ -92,7 +230,7 @@ el("plan").onreset = () => {
   el("plan").elements.code.readOnly = false;
   delete el("plan").dataset.revision;
 };
-el("plan").onsubmit = (e) => {
+el("plan").onsubmit = async (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   run(
@@ -106,15 +244,15 @@ el("plan").onsubmit = (e) => {
     e.target,
   );
 };
-el("renew").onsubmit = (e) => {
+el("renew").onsubmit = async (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   const option = e.target.elements.code.selectedOptions[0];
-  if (confirm("هل استلمت دفعة " + option.text + " للمتجر " + data.slug + "؟"))
+  if (await ask("هل استلمت دفعة " + option.text + " للمتجر " + data.slug + "؟"))
     run("renew", { ...data, revision: option.dataset.revision }, e.target);
 };
 
-el("domain").onsubmit = (e) => {
+el("domain").onsubmit = async (e) => {
   e.preventDefault();
   run("domain", Object.fromEntries(new FormData(e.target)), e.target);
 };
@@ -129,8 +267,8 @@ function renderDomains(stores, domains, zone) {
     const b = document.createElement("button");
     b.textContent = labels[action];
     if (action === "unlink") b.className = "warn";
-    b.onclick = () => {
-      if (action === "verify" || confirm(labels[action] + " " + host + "؟"))
+    b.onclick = async () => {
+      if (action === "verify" || (await ask(labels[action] + " " + host + "؟")))
         run(action, { slug, host });
     };
     article.append(b);
@@ -164,6 +302,8 @@ function renderDomains(stores, domains, zone) {
 const teamStore = el("teamStore");
 teamStore.onchange = () => {
   el("team").replaceChildren();
+  el("staffEditor").replaceChildren();
+  filter("team");
   el("teamInfo").textContent = teamStore.selectedOptions[0]?.dataset.info || "";
   if (teamStore.value) run("team", { slug: teamStore.value });
 };
@@ -200,13 +340,13 @@ function renderTeam({ slug, members, sections }) {
         form.insertBefore(label, form.lastElementChild);
       }
     }
-    form.onsubmit = (e) => {
+    form.onsubmit = async (e) => {
       e.preventDefault();
       if (
         member &&
-        !confirm(
+        !(await ask(
           labels[action] + " للحساب " + member.username + " وإنهاء جلساته؟",
-        )
+        ))
       )
         return;
       const data = new FormData(form);
@@ -219,12 +359,13 @@ function renderTeam({ slug, members, sections }) {
     details.append(summary, form);
     parent.append(details);
   }
-  if (!primary) editor(team, "staff");
-  if (!members.length) row("team", "لا توجد عضويات لهذا المتجر");
+  if (!primary) editor(el("staffEditor"), "staff");
+
   for (const member of members) {
     const owner = member.role === "owner";
-    const card = row(
+    const card = tabulate(
       "team",
+      member.role + (!member.active || !member.enabled ? " disabled" : ""),
       member.full_name,
       member.username,
       "#" + member.id,
@@ -243,8 +384,8 @@ function renderTeam({ slug, members, sections }) {
       const b = document.createElement("button");
       b.textContent = labels[action];
       if (action === "disable") b.className = "warn";
-      b.onclick = () => {
-        if (confirm(labels[action] + " للحساب " + member.username + "؟"))
+      b.onclick = async () => {
+        if (await ask(labels[action] + " للحساب " + member.username + "؟"))
           run(action, { slug, adminId: member.id });
       };
       card.append(b);
@@ -254,9 +395,19 @@ function renderTeam({ slug, members, sections }) {
     editor(card, "resetPassword", member);
     if (!owner) editor(card, "permissions", member);
   }
+  filter("team");
 }
 
-function render({ stores, events, plans, revenue, receipts, domains, zone }) {
+function render({
+  monthly,
+  stores,
+  events,
+  plans,
+  revenue,
+  receipts,
+  domains,
+  zone,
+}) {
   const previous = teamStore.value;
   teamStore.replaceChildren(new Option("اختر المتجر", ""));
   for (const s of stores) {
@@ -278,18 +429,12 @@ function render({ stores, events, plans, revenue, receipts, domains, zone }) {
   billing(stores, plans, revenue, receipts);
   el("stores").replaceChildren();
   el("events").replaceChildren();
-  el("counts").textContent =
-    "إجمالي المتاجر " +
-    stores.length +
-    " • النشطة " +
-    stores.filter(
-      (s) =>
-        s.status === "active" && !["expired", "pending"].includes(s.billing),
-    ).length;
+  dashboard(stores, revenue, monthly, events);
   for (const s of stores) {
     const active = s.status === "active";
-    const article = row(
+    const article = tabulate(
       "stores",
+      active ? s.billing + (available(s) ? " active" : "") : "suspended",
       s.name,
       s.slug,
       active ? states[s.billing] : "معلّق يدوياً • " + states[s.billing],
@@ -309,12 +454,13 @@ function render({ stores, events, plans, revenue, receipts, domains, zone }) {
     const button = document.createElement("button");
     button.textContent = labels[action];
     if (active) button.className = "warn";
-    button.onclick = () => {
-      if (confirm(labels[action] + " متجر " + s.slug + "؟"))
+    button.onclick = async () => {
+      if (await ask(labels[action] + " متجر " + s.slug + "؟"))
         run(action, { slug: s.slug });
     };
     article.append(button);
   }
+  filter("stores");
   for (const e of events)
     row(
       "events",
@@ -326,6 +472,12 @@ function render({ stores, events, plans, revenue, receipts, domains, zone }) {
     );
 }
 async function run(action, data = {}, form) {
+  if (!pending++) {
+    el("loading").hidden = false;
+    document.querySelector("main").setAttribute("aria-busy", "true");
+    el("panel").inert = el("login").inert = true;
+    el("exit").disabled = true;
+  }
   el("notice").textContent = "";
   try {
     const response = await fetch(
@@ -337,17 +489,29 @@ async function run(action, data = {}, form) {
       },
     );
     if (response.status === 401 || (response.ok && action === "logout")) {
+      const expired = !el("panel").hidden && response.status === 401;
+      el("done").textContent = "";
       el("panel").hidden = el("exit").hidden = true;
       el("login").hidden = false;
       teamStore.replaceChildren();
       el("team").replaceChildren();
-      el("create").reset();
+      el("staffEditor").replaceChildren();
+      filter("team");
+      for (const id of ["login", "domain", "create"]) el(id).reset();
+      for (const key of ["team", "stores"]) {
+        el(key + "Query").value = "";
+        el(key + "Filter").value = "";
+      }
+      if (expired)
+        el("notice").textContent = "انتهت الجلسة. سجّل الدخول مجددًا.";
       el("plan").reset();
       el("renew").reset();
       if (action === "login")
         el("notice").textContent = "تحقق من بيانات الدخول";
       return;
     }
+    if (response.status === 429)
+      throw Error("تم تجاوز عدد المحاولات. انتظر قليلًا ثم حاول مجددًا.");
     if (!response.ok)
       throw Error(
         [
@@ -369,19 +533,32 @@ async function run(action, data = {}, form) {
               ? "النطاق غير صالح أو محجوز أو الإجراء غير متاح."
               : response.status === 409
                 ? "تحقق من تكرار المرجع أو المعرّف وحدّث الصفحة. تغيير الباقة متاح بعد نهاية المدة المدفوعة."
-                : response.status === 429
-                  ? "انتظر دقيقة قبل المحاولة"
-                  : "تعذر تنفيذ العملية. تحقق من البيانات.",
+                : "تعذر تنفيذ العملية. تحقق من البيانات.",
       );
     if (action === "team") return renderTeam(await response.json());
     form?.reset();
-    if (action !== "overview") return run("overview");
+    if (action !== "overview") {
+      clearTimeout(toast);
+      el("done").textContent =
+        action === "login" ? "تم تسجيل الدخول" : "تم حفظ الإجراء";
+      toast = setTimeout(() => (el("done").textContent = ""), 3000);
+      return run("overview");
+    }
     render(await response.json());
     el("panel").hidden = el("exit").hidden = false;
     el("login").hidden = true;
   } catch (error) {
-    el("notice").textContent = error.message;
-    el("notice").scrollIntoView();
+    el("notice").textContent =
+      error instanceof TypeError
+        ? "تعذر تحميل البيانات. تحقق من الاتصال وحدّث الصفحة قبل إعادة المحاولة."
+        : error.message;
+  } finally {
+    if (!--pending) {
+      el("loading").hidden = true;
+      document.querySelector("main").removeAttribute("aria-busy");
+      el("panel").inert = el("login").inert = false;
+      el("exit").disabled = false;
+    }
   }
 }
 for (const id of ["login", "create"])
@@ -389,5 +566,7 @@ for (const id of ["login", "create"])
     event.preventDefault();
     run(id, Object.fromEntries(new FormData(event.target)), event.target);
   };
-el("exit").onclick = () => run("logout");
+el("exit").onclick = async () => {
+  if (await ask("تسجيل الخروج من لوحة المنصة؟")) run("logout");
+};
 run("overview");

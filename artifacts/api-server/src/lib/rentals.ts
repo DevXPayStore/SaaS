@@ -3,6 +3,17 @@ import type { StoreTx } from "./storeContext.js";
 
 export async function billingOverview(tx: StoreTx) {
   return {
+    monthly: (await tx.execute(sql`
+      with calendar as (
+        select date_trunc('month', now() at time zone 'UTC') - n * interval '1 month' as start
+        from generate_series(0,5) as n
+      )
+      select to_char(c.start,'YYYY-MM') as month,coalesce(sum(r.amount),0.00) as total
+      from calendar c left join rental_receipts r
+      on r.received_at >= (c.start at time zone 'UTC')
+      and r.received_at < ((c.start + interval '1 month') at time zone 'UTC')
+      group by c.start order by c.start
+    `)).rows,
     plans: (await tx.execute(sql`select * from rental_plans order by code`))
       .rows,
     revenue: (
