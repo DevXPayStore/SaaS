@@ -1,0 +1,17 @@
+GRANT USAGE ON SCHEMA public TO shadow_commerce;
+GRANT SELECT ON stores,store_domains,categories,products,product_groups,news,banners,settings,product_page_config,social_links,users,admins,store_memberships TO shadow_commerce;
+GRANT INSERT(username,email,password_hash,display_id) ON users TO shadow_commerce;
+GRANT INSERT ON wallet_entries TO shadow_commerce;
+GRANT SELECT,INSERT,DELETE ON store_sessions TO shadow_commerce;
+GRANT SELECT ON store_capabilities,wallet_entries,orders,deposits,payment_methods,vip_memberships,notifications TO shadow_commerce;
+GRANT SELECT(id,name,active,provider_type) ON providers TO shadow_commerce;
+GRANT UPDATE(balance_usd,total_spent,vip_level) ON users TO shadow_commerce;
+GRANT INSERT ON orders,deposits,notifications TO shadow_commerce;
+GRANT UPDATE(status,meta,provider_order_id) ON orders TO shadow_commerce;
+GRANT UPDATE(status,approved_at) ON deposits TO shadow_commerce;
+GRANT USAGE ON SEQUENCE users_id_seq,wallet_entries_id_seq,orders_id_seq,deposits_id_seq,notifications_id_seq,categories_id_seq,products_id_seq,providers_id_seq,payment_methods_id_seq TO shadow_commerce;
+GRANT INSERT(key,value), UPDATE(value) ON settings TO shadow_commerce;
+GRANT INSERT(name,image), UPDATE(active) ON categories TO shadow_commerce;
+GRANT INSERT(name,image,category_id,price_usd,price_syp,final_unit_price,params), UPDATE(available) ON products TO shadow_commerce;
+GRANT INSERT(name,active), UPDATE(active) ON providers TO shadow_commerce;
+GRANT INSERT(name,code,instructions), UPDATE(active) ON payment_methods TO shadow_commerce;

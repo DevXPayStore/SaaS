@@ -51,6 +51,22 @@ export async function checkCommerce(port, exec, ids, { signup, admin }, pool) {
   await assert.rejects(pool.query("SELECT api_key FROM providers"), {
     code: "42501",
   });
+  const root=client(port,true)
+  assert.equal((await root("unknown","")).status,404)
+  for(const path of ["","admin/","assets/shop.js","assets/shop.css"])assert.equal((await root("alpha",path)).status,200)
+  assert.equal((await call("alpha","admin/branding",{name:"Alpha",accent:"#aabbcc"},owner)).status,200)
+  assert.equal((await call("alpha","shop")).body.branding.name,"Alpha")
+  assert.equal((await call("beta","shop")).body.branding,undefined)
+  assert.equal((await call("beta","admin/categories",{name:"Denied"},staff)).status,403)
+  assert.equal((await call("alpha","admin/categories",{name:"Games"},owner)).status,200)
+  const category=(await call("alpha","admin/categories",null,owner)).body.find(c=>c.name==="Games")
+  assert.equal((await call("alpha","admin/products",{name:"My pack",category:category.id,price:"7.45",param:"ID"},owner)).status,200)
+  const stock=(await call("alpha","admin/stock",null,owner)).body
+  const pack=stock.find(p=>p.name==="My pack")
+  assert.ok(pack)
+  assert.equal((await call("alpha","admin/products/"+pack.id,{active:false},owner)).status,200)
+  assert.equal((await call("alpha","admin/payment-methods",{name:"Bank",code:"wire",instructions:"demo"},owner)).status,200)
+  assert.equal((await call("alpha","admin/providers",{name:"Local"},owner)).status,200)
   const payment = {
     currency: "USD",
     method: "cash",

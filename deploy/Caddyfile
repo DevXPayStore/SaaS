@@ -1,0 +1,22 @@
+{
+  on_demand_tls {
+    ask http://shop:3001/allow
+  }
+  servers {
+    strict_sni_host
+  }
+}
+
+https:// {
+  tls {
+    on_demand
+  }
+  encode zstd gzip
+  @panel host {$PLATFORM_HOST}
+  handle @panel {
+    reverse_proxy platform:3000
+  }
+  handle {
+    reverse_proxy shop:3000
+  }
+}

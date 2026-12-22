@@ -1,6 +1,11 @@
 import { logger } from "./lib/logger";
 
 const mode = process.env.STORE_MODE;
+if (
+  mode &&
+  !["platform", "commerce", "identity", "catalog", "single"].includes(mode)
+)
+  throw new Error("Unknown STORE_MODE");
 const app =
   mode === "platform"
     ? await (await import("./platform.js")).createPlatform()
@@ -28,9 +33,13 @@ process.on("unhandledRejection", (reason, promise) => {
   );
 });
 
-// Port 3000 is hardcoded as the only port forwarded by the proxy
-const port = 3000;
+if (process.env.BEHIND_PROXY === "1") app.set("trust proxy", 1);
+if (mode === "commerce" && process.env.TLS_APPROVAL === "1") {
+  const { tlsApproval } = await import("./tlsApproval.js");
+  tlsApproval().listen(3001, process.env.BIND_ADDRESS ?? "0.0.0.0");
+}
+const port = Number(process.env.PORT ?? 3000);
 
-app.listen(port, "0.0.0.0", () => {
+app.listen(port, process.env.BIND_ADDRESS ?? "0.0.0.0", () => {
   logger.info({ port }, `Server listening on http://0.0.0.0:${port}`);
 });

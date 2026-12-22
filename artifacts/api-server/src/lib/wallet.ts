@@ -7,8 +7,11 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 // Capture even direct balance edits and legacy currency conversions. Install and
 // snapshot under one lock so no change can fall between the two operations.
 export async function installWalletLedger() {
-  await db.transaction(async tx => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(73154021)`);
+  await db.transaction(installWalletInTransaction);
+}
+
+export async function installWalletInTransaction(tx: Tx) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(73154021)`);
     await tx.execute(sql`
       CREATE TABLE IF NOT EXISTS wallet_entries (
         id serial PRIMARY KEY, user_id integer NOT NULL, currency text NOT NULL,
@@ -45,7 +48,6 @@ export async function installWalletLedger() {
         CROSS JOIN LATERAL (VALUES ('USD',balance_usd),('SYP',balance_syp)) v(c,b)
         ON CONFLICT (kind,source_id,currency) DO NOTHING;
     `);
-  });
 }
 
 async function tagWalletChange(tx: Tx, kind: "purchase" | "refund" | "deposit", source: string) {

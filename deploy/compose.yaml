@@ -1,0 +1,79 @@
+name: shadowxsaas
+x-app: &app
+  image: node:24-bookworm-slim
+  working_dir: /app
+  user: node
+  restart: unless-stopped
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    db:
+      condition: service_healthy
+  volumes:
+    - ./release:/app:ro
+  command: ["node", "artifacts/api-server/dist/index.mjs"]
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shadow
+      POSTGRES_USER: installer
+      POSTGRES_PASSWORD: ${DB_ROOT:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U installer -d shadow"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  setup:
+    <<: *app
+    profiles: [install]
+    restart: "no"
+    command: ["node","artifacts/api-server/dist/freshInstall.mjs"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://installer:${DB_ROOT:?}@db/shadow
+      MAIN_HOST: ${MAIN_HOST:?}
+      CONFIRMED_MAIN_HOST: ${CONFIRMED_MAIN_HOST:-}
+      PLATFORM_HOST: ${PLATFORM_HOST:?}
+      STORE_BASE_DOMAIN: ${STORE_BASE_DOMAIN:?}
+      PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:-}
+      MERCHANT_PASSWORD: ${MERCHANT_PASSWORD:-}
+      COMMERCE_DB_PASSWORD: ${COMMERCE_DB_PASSWORD:?}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:?}
+  shop:
+    <<: *app
+    environment:
+      NODE_ENV: production
+      STORE_MODE: commerce
+      DATABASE_URL: postgresql://shadow_commerce:${COMMERCE_DB_PASSWORD:?}@db/shadow
+      STORE_JWT_SECRET: ${STORE_JWT_SECRET:?}
+      PLATFORM_HOST: ${PLATFORM_HOST:?}
+      BEHIND_PROXY: "1"
+      TLS_APPROVAL: "1"
+  platform:
+    <<: *app
+    environment:
+      NODE_ENV: production
+      STORE_MODE: platform
+      PLATFORM_HOST: ${PLATFORM_HOST:?}
+      STORE_BASE_DOMAIN: ${STORE_BASE_DOMAIN:?}
+      DATABASE_URL: postgresql://platform_web:${PLATFORM_DB_PASSWORD:?}@db/shadow
+      BEHIND_PROXY: "1"
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [shop,platform]
+    environment:
+      PLATFORM_HOST: ${PLATFORM_HOST:?}
+    ports: ["80:80","443:443","443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+volumes:
+  pgdata:
+  certificates:
+  config:

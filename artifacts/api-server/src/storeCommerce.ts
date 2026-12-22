@@ -1,3 +1,4 @@
+import { manageShop, shopRoutes } from "./lib/shop.js";
 import { createHash } from "node:crypto";
 import type { Request } from "express";
 import { eq, sql } from "drizzle-orm";
@@ -17,6 +18,7 @@ import {
 } from "./lib/pricing.js";
 
 export const commerceRoutes = [
+  ...shopRoutes,
   ["get", "/wallet", "wallet", null],
   ["get", "/notifications", "notifications", null],
   ["get", "/payment-methods", "methods", null],
@@ -106,6 +108,8 @@ export async function commerce(
   const list = async (query: ReturnType<typeof sql>) =>
     ok((await tx.execute(query)).rows);
   switch (action) {
+    default:
+      return manageShop(tx, action, body, id);
     case "wallet": {
       const [wallet] = (
         await tx.execute(
@@ -239,6 +243,26 @@ export async function commerce(
         .from(productsTable)
         .where(eq(productsTable.id, productId));
       if (!product || !product.available) return missing;
+      if (
+        !(
+          await tx.execute(
+            sql`select id from categories where id=${product.categoryId} and active`,
+          )
+        ).rowCount
+      )
+        return missing;
+      if (
+        body.expectedPrice !== undefined &&
+        Number(body.expectedPrice) !==
+          Number(
+            product.finalUnitPrice ??
+              addUnitPrices(
+                product.providerUnitPrice ?? product.basePriceUsd ?? 0,
+                product.storeProfitPerUnit ?? product.priceUsd,
+              ),
+          )
+      )
+        return conflict;
       if (product.providerId || product.source !== "manual") return conflict;
       if (!(await allowed("buy"))) return unavailable;
       if (
